@@ -1,6 +1,6 @@
 ---
-name: efectos-de-video
-description: 20 efectos de video (portal, órbita, lupa, cubo, clones, túnel, vidrio roto…) sobre cualquier video vertical de una persona hablando a cámara. Usar cuando pidan aplicar uno de estos efectos a un video, o escriban /efectos-de-video <efecto> <ruta-del-video>.
+name: cool-effects-for-free
+description: 20 efectos de video (portal, órbita, lupa, cubo, clones, túnel, vidrio roto…) sobre cualquier video vertical de una persona hablando a cámara. Usar cuando pidan aplicar uno de estos efectos a un video, o escriban /cool-effects-for-free <efecto> <ruta-del-video>.
 license: Apache-2.0
 compatibility: Necesita una IA que pueda correr comandos en la computadora (Claude Code, Codex), con Node.js 18+ y FFmpeg instalados. Necesita internet al renderizar (las plantillas cargan GSAP y three.js desde jsdelivr).
 ---

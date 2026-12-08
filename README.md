@@ -1,4 +1,4 @@
-# Efectos de video — 20 efectos para tu IA
+# Cool effects for free — 20 efectos de video para tu IA
 
 20 efectos para un video vertical de una persona hablando a cámara: portal, órbita de letras, lupa, cubo, clones, túnel,
 vidrio roto y más. Se instalan como **skill** en Claude Code o en Codex. Le pasás tu video, decís qué efecto querés,
@@ -15,24 +15,24 @@ Hechos con [HyperFrames](https://github.com/heygen-com/hyperframes) (HTML que se
 ## Cómo se instala
 Pegale esto a tu IA:
 
-> Instalá como skill lo de este repo: https://github.com/NatABalem/efectos-de-video
+> Instalá como skill lo de este repo: https://github.com/NatABalem/cool-effects-for-free
 
 Si preferís hacerlo a mano, cloná el repo en la carpeta de skills:
 
 | Programa | Carpeta |
 |---|---|
-| Claude Code | `~/.claude/skills/efectos-de-video/` |
-| Codex | `~/.agents/skills/efectos-de-video/` |
+| Claude Code | `~/.claude/skills/cool-effects-for-free/` |
+| Codex | `~/.agents/skills/cool-effects-for-free/` |
 
 ```
-git clone https://github.com/NatABalem/efectos-de-video ~/.claude/skills/efectos-de-video
+git clone https://github.com/NatABalem/cool-effects-for-free ~/.claude/skills/cool-effects-for-free
 ```
 
 ## Cómo se usa
 ```
-/efectos-de-video <efecto> <ruta-del-video> ["TEXTO"]
+/cool-effects-for-free <efecto> <ruta-del-video> ["TEXTO"]
 ```
-En Codex: `$efectos-de-video` o elegilo en `/skills`. También podés pedirlo con palabras:
+En Codex: `$cool-effects-for-free` o elegilo en `/skills`. También podés pedirlo con palabras:
 «Ponele el efecto portal a ~/Downloads/mi-video.mp4».
 
 Sale un mp4 de 8 s, 1080×1920, sin audio, en la misma carpeta de tu video.
@@ -64,9 +64,9 @@ Sale un mp4 de 8 s, 1080×1920, sin audio, en la misma carpeta de tu video.
 
 ## Ejemplos
 ```
-/efectos-de-video portal ~/Downloads/mi-video.mp4
-/efectos-de-video orbita ~/Downloads/mi-video.mp4 "EFECTOS CON CLAUDE"
-/efectos-de-video cinta ~/Downloads/mi-video.mp4 "HECHO CON IA"
+/cool-effects-for-free portal ~/Downloads/mi-video.mp4
+/cool-effects-for-free orbita ~/Downloads/mi-video.mp4 "EFECTOS CON CLAUDE"
+/cool-effects-for-free cinta ~/Downloads/mi-video.mp4 "HECHO CON IA"
 ```
 
 ## Cómo funciona por dentro
