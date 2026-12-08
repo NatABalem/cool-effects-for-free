@@ -15,7 +15,7 @@ Hechos con [HyperFrames](https://github.com/heygen-com/hyperframes) (HTML que se
 ## Cómo se instala
 Pegale esto a tu IA:
 
-> Instalá como skill lo de este repo: https://github.com/NatABalem/cool-effects-for-free
+> Instalá como skill lo de este repo: https://github.com/Tareabox/cool-effects-for-free
 
 Si preferís hacerlo a mano, cloná el repo en la carpeta de skills:
 
@@ -25,7 +25,7 @@ Si preferís hacerlo a mano, cloná el repo en la carpeta de skills:
 | Codex | `~/.agents/skills/cool-effects-for-free/` |
 
 ```
-git clone https://github.com/NatABalem/cool-effects-for-free ~/.claude/skills/cool-effects-for-free
+git clone https://github.com/Tareabox/cool-effects-for-free ~/.claude/skills/cool-effects-for-free
 ```
 
 ## Cómo se usa
