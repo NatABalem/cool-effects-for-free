@@ -2,7 +2,7 @@
 name: cool-effects-for-free
 description: 20 efectos de video (portal, órbita, lupa, cubo, clones, túnel, vidrio roto…) sobre cualquier video vertical de una persona hablando a cámara. Usar cuando pidan aplicar uno de estos efectos a un video, o escriban /cool-effects-for-free <efecto> <ruta-del-video>.
 license: Apache-2.0
-compatibility: Necesita una IA que pueda correr comandos en la computadora (Claude Code, Codex), con Node.js 18+ y FFmpeg instalados. Necesita internet al renderizar (las plantillas cargan GSAP y three.js desde jsdelivr).
+compatibility: Necesita una IA que pueda correr comandos en la computadora (Claude Code, Codex), con Node.js 22.19 o más y FFmpeg instalados. Necesita internet al renderizar (las plantillas cargan GSAP y three.js desde jsdelivr).
 ---
 
 # Efectos de video — un efecto sobre cualquier toma
@@ -23,7 +23,7 @@ UN mp4 de 8 s, 1080×1920, sin audio. Si no dicen dónde, va en la misma carpeta
 `<nombre-del-video>-<efecto>.mp4`. Si el video dura más de 8 s, se usan los primeros 8.
 
 ## Antes de empezar (una sola vez)
-- Comprobar que existen `node --version` (18 o más) y `ffmpeg -version`. Si falta alguno, decirle a la persona cómo instalarlo y PARAR.
+- Comprobar que existen `node --version` (22.19 o más) y `ffmpeg -version`. Si falta alguno, decirle a la persona cómo instalarlo y PARAR.
 - HyperFrames se usa con `npx --yes hyperframes@0.10.23` (npx lo baja solo la primera vez).
 - Los efectos con «Recorte: sí» separan a la persona del fondo con un modelo local de HyperFrames. La primera vez el
   modelo se descarga solo (avisarle a la persona antes). Necesita ~1,5 GB de memoria libre.

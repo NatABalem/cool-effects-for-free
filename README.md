@@ -8,7 +8,7 @@ Hechos con [HyperFrames](https://github.com/heygen-com/hyperframes) (HTML que se
 
 ## Qué necesitás
 - **Claude Code** o **Codex** (CLI, extensión del editor o app de escritorio). En el chat web no funciona: tiene que poder correr comandos en tu Mac.
-- **Node.js 18 o más** y **FFmpeg** instalados.
+- **Node.js 22.19 o más** y **FFmpeg** instalados.
 - Internet al renderizar.
 - Para los efectos con recorte (la persona separada del fondo): ~1,5 GB de memoria libre. La primera vez se descarga un modelo local.
 
