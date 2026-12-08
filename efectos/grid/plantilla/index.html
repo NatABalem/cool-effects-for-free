@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1920px; overflow: hidden; background: #0d1117; }
+      #root { position: relative; width: 100%; height: 100%; }
+    </style>
+  </head>
+  <body>
+<!--
+  Grid Dive: la persona es una baldosa en una pared de videos; la camara recorre la pared, entra en su baldosa hasta
+  pantalla completa, se acerca a la cara y al final vuelve a salir a la pared (ocupa los 8 s).
+  ADAPTADO de parallax-zoom (heygen-com/hyperframes) (empuje de las baldosas vecinas con --pz-progress);
+  estilo de las baldosas y entrada «baldosa por baldosa» tomados de mk-placeholder-grid (heygen-com/hyperframes).
+  Las baldosas chicas salen de la misma toma: extra.sh arma assets/tile.mp4 (270x480, ida y vuelta, 16 s).
+  VARIABLES (formato HyperFrames, data-composition-variables del root):
+    caraX, caraY = centro de la cara en px (punto hacia donde se acerca la camara en pantalla completa);
+    acercar = cuanto se acerca en pantalla completa (1 = nada; 1.15 = 15 % mas grande).
+  Se pasan con: hyperframes render --variables '{"caraX":530,"caraY":500,"acercar":1.15}'
+-->
+
+    <div id="root" data-composition-id="main" data-start="0" data-duration="8" data-width="1080" data-height="1920"
+      data-composition-variables='[
+        {"id":"caraX","type":"number","label":"Centro de la cara, horizontal (px): la nariz","default":530,"min":0,"max":1080,"step":1},
+        {"id":"caraY","type":"number","label":"Centro de la cara, vertical (px): entre los ojos y la boca","default":500,"min":0,"max":1920,"step":1},
+        {"id":"acercar","type":"number","label":"Acercamiento en pantalla completa = 1.15 (bajar a 1.05 si la cara mide más de 450 px)","default":1.15,"min":1,"max":1.4,"step":0.01}
+      ]'>
+<div id="grid-dive">
+    <style>
+      #grid-dive { position:absolute; inset:0; overflow:hidden; background:#0d1117; perspective:1600px; }
+      #gd-cam { position:absolute; inset:0; transform-style:preserve-3d; }
+      .parallax-zoom-grid { --pz-progress: 0; position:absolute; inset:0; }
+      .parallax-zoom-card {
+        position:absolute; width:200px; height:356px;
+        transform-origin:center center;
+        will-change: transform, opacity;
+        transform: translate3d(calc(var(--pz-dx, 0px) * var(--pz-progress)), calc(var(--pz-dy, 0px) * var(--pz-progress)), 0)
+          scale(calc(1 - var(--pz-progress) * 0.4));
+        opacity: calc(1 - var(--pz-progress) * 0.85);
+      }
+      /* Baldosa foco: se arma a tamano real (1080x1920) y se achica, asi a pantalla completa queda nitida a escala 1 */
+      #gd-focus {
+        position:absolute; left:0; top:0; width:1080px; height:1920px; z-index:10;
+        transform-origin:center center;
+        transform: scale(calc(0.18519 + var(--pz-progress) * 0.81481));
+      }
+      .gd-face { position:absolute; inset:0; border-radius:18px; overflow:hidden; background:#141416; box-shadow:0 18px 40px rgba(0,0,0,0.45); }
+      #gd-focus .gd-face { border-radius:97px; }
+      .gd-vid { position:absolute; left:0; top:0; width:100%; height:100%; object-fit:cover; }
+      #gd-main { transform-origin:530px 500px; }
+      #gd-ring { position:absolute; inset:0; border-radius:97px; border:22px solid #33efe0; opacity:0; pointer-events:none; }
+    </style>
+    <div id="gd-cam">
+      <div class="parallax-zoom-grid" id="gd-grid">
+        <div class="parallax-zoom-card gd-card" data-pz-row="0" data-pz-col="0" style="left:-226px;top:-730px">
+          <div class="gd-face"><video id="gd-v0" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="0.0" data-track-index="2"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="0" data-pz-col="1" style="left:-4px;top:-730px">
+          <div class="gd-face"><video id="gd-v1" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="1.37" data-track-index="3"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="0" data-pz-col="2" style="left:218px;top:-730px">
+          <div class="gd-face"><video id="gd-v2" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="2.74" data-track-index="4"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="0" data-pz-col="3" style="left:440px;top:-730px">
+          <div class="gd-face"><video id="gd-v3" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="4.11" data-track-index="5"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="0" data-pz-col="4" style="left:662px;top:-730px">
+          <div class="gd-face"><video id="gd-v4" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="5.48" data-track-index="6"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="0" data-pz-col="5" style="left:884px;top:-730px">
+          <div class="gd-face"><video id="gd-v5" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="6.85" data-track-index="7"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="0" data-pz-col="6" style="left:1106px;top:-730px">
+          <div class="gd-face"><video id="gd-v6" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="0.32" data-track-index="8"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="1" data-pz-col="0" style="left:-226px;top:-352px">
+          <div class="gd-face"><video id="gd-v7" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="1.69" data-track-index="9"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="1" data-pz-col="1" style="left:-4px;top:-352px">
+          <div class="gd-face"><video id="gd-v8" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="3.06" data-track-index="10"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="1" data-pz-col="2" style="left:218px;top:-352px">
+          <div class="gd-face"><video id="gd-v9" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="4.43" data-track-index="11"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="1" data-pz-col="3" style="left:440px;top:-352px">
+          <div class="gd-face"><video id="gd-v10" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="5.8" data-track-index="12"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="1" data-pz-col="4" style="left:662px;top:-352px">
+          <div class="gd-face"><video id="gd-v11" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="7.17" data-track-index="13"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="1" data-pz-col="5" style="left:884px;top:-352px">
+          <div class="gd-face"><video id="gd-v12" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="0.64" data-track-index="14"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="1" data-pz-col="6" style="left:1106px;top:-352px">
+          <div class="gd-face"><video id="gd-v13" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="2.01" data-track-index="15"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="2" data-pz-col="0" style="left:-226px;top:26px">
+          <div class="gd-face"><video id="gd-v14" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="3.38" data-track-index="16"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="2" data-pz-col="1" style="left:-4px;top:26px">
+          <div class="gd-face"><video id="gd-v15" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="4.75" data-track-index="17"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="2" data-pz-col="2" style="left:218px;top:26px">
+          <div class="gd-face"><video id="gd-v16" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="6.12" data-track-index="18"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="2" data-pz-col="3" style="left:440px;top:26px">
+          <div class="gd-face"><video id="gd-v17" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="7.49" data-track-index="19"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="2" data-pz-col="4" style="left:662px;top:26px">
+          <div class="gd-face"><video id="gd-v18" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="0.96" data-track-index="20"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="2" data-pz-col="5" style="left:884px;top:26px">
+          <div class="gd-face"><video id="gd-v19" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="2.33" data-track-index="21"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="2" data-pz-col="6" style="left:1106px;top:26px">
+          <div class="gd-face"><video id="gd-v20" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="3.7" data-track-index="22"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="3" data-pz-col="0" style="left:-226px;top:404px">
+          <div class="gd-face"><video id="gd-v21" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="5.07" data-track-index="23"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="3" data-pz-col="1" style="left:-4px;top:404px">
+          <div class="gd-face"><video id="gd-v22" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="6.44" data-track-index="24"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="3" data-pz-col="2" style="left:218px;top:404px">
+          <div class="gd-face"><video id="gd-v23" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="7.81" data-track-index="25"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="3" data-pz-col="3" style="left:440px;top:404px">
+          <div class="gd-face"><video id="gd-v24" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="1.28" data-track-index="26"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="3" data-pz-col="4" style="left:662px;top:404px">
+          <div class="gd-face"><video id="gd-v25" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="2.65" data-track-index="27"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="3" data-pz-col="5" style="left:884px;top:404px">
+          <div class="gd-face"><video id="gd-v26" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="4.02" data-track-index="28"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="3" data-pz-col="6" style="left:1106px;top:404px">
+          <div class="gd-face"><video id="gd-v27" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="5.39" data-track-index="29"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="4" data-pz-col="0" style="left:-226px;top:782px">
+          <div class="gd-face"><video id="gd-v28" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="6.76" data-track-index="30"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="4" data-pz-col="1" style="left:-4px;top:782px">
+          <div class="gd-face"><video id="gd-v29" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="0.23" data-track-index="31"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="4" data-pz-col="2" style="left:218px;top:782px">
+          <div class="gd-face"><video id="gd-v30" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="1.6" data-track-index="32"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="4" data-pz-col="4" style="left:662px;top:782px">
+          <div class="gd-face"><video id="gd-v31" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="2.97" data-track-index="33"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="4" data-pz-col="5" style="left:884px;top:782px">
+          <div class="gd-face"><video id="gd-v32" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="4.34" data-track-index="34"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="4" data-pz-col="6" style="left:1106px;top:782px">
+          <div class="gd-face"><video id="gd-v33" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="5.71" data-track-index="35"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="5" data-pz-col="0" style="left:-226px;top:1160px">
+          <div class="gd-face"><video id="gd-v34" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="7.08" data-track-index="36"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="5" data-pz-col="1" style="left:-4px;top:1160px">
+          <div class="gd-face"><video id="gd-v35" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="0.55" data-track-index="37"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="5" data-pz-col="2" style="left:218px;top:1160px">
+          <div class="gd-face"><video id="gd-v36" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="1.92" data-track-index="38"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="5" data-pz-col="3" style="left:440px;top:1160px">
+          <div class="gd-face"><video id="gd-v37" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="3.29" data-track-index="39"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="5" data-pz-col="4" style="left:662px;top:1160px">
+          <div class="gd-face"><video id="gd-v38" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="4.66" data-track-index="40"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="5" data-pz-col="5" style="left:884px;top:1160px">
+          <div class="gd-face"><video id="gd-v39" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="6.03" data-track-index="41"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="5" data-pz-col="6" style="left:1106px;top:1160px">
+          <div class="gd-face"><video id="gd-v40" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="7.4" data-track-index="42"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="6" data-pz-col="0" style="left:-226px;top:1538px">
+          <div class="gd-face"><video id="gd-v41" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="0.87" data-track-index="43"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="6" data-pz-col="1" style="left:-4px;top:1538px">
+          <div class="gd-face"><video id="gd-v42" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="2.24" data-track-index="44"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="6" data-pz-col="2" style="left:218px;top:1538px">
+          <div class="gd-face"><video id="gd-v43" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="3.61" data-track-index="45"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="6" data-pz-col="3" style="left:440px;top:1538px">
+          <div class="gd-face"><video id="gd-v44" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="4.98" data-track-index="46"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="6" data-pz-col="4" style="left:662px;top:1538px">
+          <div class="gd-face"><video id="gd-v45" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="6.35" data-track-index="47"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="6" data-pz-col="5" style="left:884px;top:1538px">
+          <div class="gd-face"><video id="gd-v46" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="7.72" data-track-index="48"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="6" data-pz-col="6" style="left:1106px;top:1538px">
+          <div class="gd-face"><video id="gd-v47" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="1.19" data-track-index="49"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="7" data-pz-col="0" style="left:-226px;top:1916px">
+          <div class="gd-face"><video id="gd-v48" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="2.56" data-track-index="50"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="7" data-pz-col="1" style="left:-4px;top:1916px">
+          <div class="gd-face"><video id="gd-v49" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="3.93" data-track-index="51"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="7" data-pz-col="2" style="left:218px;top:1916px">
+          <div class="gd-face"><video id="gd-v50" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="5.3" data-track-index="52"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="7" data-pz-col="3" style="left:440px;top:1916px">
+          <div class="gd-face"><video id="gd-v51" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="6.67" data-track-index="53"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="7" data-pz-col="4" style="left:662px;top:1916px">
+          <div class="gd-face"><video id="gd-v52" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="0.14" data-track-index="54"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="7" data-pz-col="5" style="left:884px;top:1916px">
+          <div class="gd-face"><video id="gd-v53" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="1.51" data-track-index="55"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="7" data-pz-col="6" style="left:1106px;top:1916px">
+          <div class="gd-face"><video id="gd-v54" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="2.88" data-track-index="56"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="8" data-pz-col="0" style="left:-226px;top:2294px">
+          <div class="gd-face"><video id="gd-v55" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="4.25" data-track-index="57"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="8" data-pz-col="1" style="left:-4px;top:2294px">
+          <div class="gd-face"><video id="gd-v56" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="5.62" data-track-index="58"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="8" data-pz-col="2" style="left:218px;top:2294px">
+          <div class="gd-face"><video id="gd-v57" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="6.99" data-track-index="59"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="8" data-pz-col="3" style="left:440px;top:2294px">
+          <div class="gd-face"><video id="gd-v58" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="0.46" data-track-index="60"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="8" data-pz-col="4" style="left:662px;top:2294px">
+          <div class="gd-face"><video id="gd-v59" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="1.83" data-track-index="61"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="8" data-pz-col="5" style="left:884px;top:2294px">
+          <div class="gd-face"><video id="gd-v60" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="3.2" data-track-index="62"></video></div>
+        </div>
+        <div class="parallax-zoom-card gd-card" data-pz-row="8" data-pz-col="6" style="left:1106px;top:2294px">
+          <div class="gd-face"><video id="gd-v61" class="clip gd-vid" src="assets/tile.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="4.57" data-track-index="63"></video></div>
+        </div>
+        <div id="gd-focus">
+          <div class="gd-face" id="gd-focus-face"><video id="gd-main" class="clip gd-vid" src="assets/toma.mp4" muted playsinline data-start="0" data-duration="8" data-track-index="1"></video></div>
+          <div id="gd-ring"></div>
+        </div>
+      </div>
+    </div>
+    <script>
+      (function () {
+        var HF = window.__hyperframes;
+        var V = (HF && HF.getVariables && HF.getVariables()) || {};
+        function num(id, d) { var n = parseFloat(V[id]); return isFinite(n) ? n : d; }
+        var CX = num("caraX", 530), CY = num("caraY", 500), Z = num("acercar", 1.15);
+        document.getElementById("gd-main").style.transformOrigin = CX + "px " + CY + "px";
+
+        // Calculo de empuje de parallax-zoom (sin cambios de logica)
+        var grid = document.getElementById("gd-grid");
+        var push = 260;
+        grid.querySelectorAll(".gd-card").forEach(function (card) {
+          var dCol = Number(card.dataset.pzCol) - 3;
+          var dRow = Number(card.dataset.pzRow) - 4;
+          card.style.setProperty("--pz-dx", (dCol * push * 1.4) + "px");
+          card.style.setProperty("--pz-dy", (dRow * push) + "px");
+        });
+
+        window.__timelines = window.__timelines || {};
+        var tl = gsap.timeline({ paused: true });
+        var faces = gsap.utils.toArray("#gd-grid .gd-card .gd-face");
+        // 1) la pared aparece baldosa por baldosa (mas lenta que antes)
+        tl.fromTo(faces, { opacity: 0.15, scale: 0.85 }, { opacity: 1, scale: 1, duration: 0.8, ease: "power3.out", stagger: { amount: 1.2, from: "center" } }, 0);
+        // camara recorre la pared inclinada y se pone de frente (3 s en la pared)
+        tl.fromTo("#gd-cam", { rotationX: 12, rotationY: -10, scale: 0.78 }, { rotationX: 5, rotationY: -5, scale: 0.88, duration: 3.0, ease: "sine.inOut" }, 0);
+        // marca menta sobre la baldosa de la persona
+        tl.fromTo("#gd-ring", { opacity: 0 }, { opacity: 1, duration: 0.4, ease: "power2.out" }, 1.5);
+        // 2) la zambullida, lenta (2.6 s)
+        tl.to("#gd-cam", { rotationX: 0, rotationY: 0, scale: 1, duration: 2.6, ease: "power2.inOut" }, 3.0);
+        tl.fromTo("#gd-grid", { "--pz-progress": 0 }, { "--pz-progress": 1, duration: 2.6, ease: "power2.inOut" }, 3.0);
+        tl.to("#gd-ring", { opacity: 0, duration: 0.6, ease: "power2.in" }, 3.6);
+        tl.to("#gd-focus-face", { borderRadius: 0, duration: 0.7, ease: "power2.inOut" }, 4.9);
+        // 3) en pantalla completa se acerca a la cara
+        tl.fromTo("#gd-main", { scale: 1 }, { scale: Z, duration: 1.3, ease: "sine.inOut" }, 5.0);
+        // 4) sale de la baldosa y vuelve a la pared
+        tl.to("#gd-main", { scale: 1, duration: 1.2, ease: "power2.inOut" }, 6.3);
+        tl.to("#gd-focus-face", { borderRadius: 97, duration: 0.5, ease: "power2.inOut" }, 6.4);
+        tl.to("#gd-grid", { "--pz-progress": 0, duration: 1.5, ease: "power2.inOut" }, 6.4);
+        tl.to("#gd-cam", { rotationX: 6, rotationY: 7, scale: 0.86, duration: 1.6, ease: "power2.inOut" }, 6.4);
+        tl.to("#gd-ring", { opacity: 1, duration: 0.4, ease: "power2.out" }, 7.4);
+        window.__timelines["main"] = tl;
+      })();
+    </script>
+  </div>
+
+    </div>
+  </body>
+</html>

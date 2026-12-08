@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1920px; overflow: hidden; background: #141416; }
+      #root { position: relative; width: 100%; height: 100%; }
+    </style>
+  </head>
+  <body>
+<!--
+  Ventanas flotantes (efecto 12): un chat de Claude (DETRAS de la persona), una terminal y una notificacion
+  «Reel LISTO» (DELANTE) entran en profundidad y flotan alrededor de ella. La persona no se mueve.
+  ADAPTADO de camera-rig-depth-stack (heygen-com/hyperframes): paneles en perspectiva que entran con
+  --hf-rotate-y / --hf-rotate-x / --hf-z (fromTo con power3.out). De radial-surround: piezas alrededor de un sujeto
+  quieto. De liquid-glass-notification: la forma de la notificacion (vidrio oscuro, esquinas 36 px), hecha con CSS.
+  Recorte: assets/recorte.webm (npx hyperframes remove-background, modelo ya en cache) va entre la ventana de atras y las de adelante.
+  Letras mas grandes que en el efecto 12 original (eran chicas para celular): chat 44 px, terminal 42 px, notificacion 52/40 px.
+  VARIABLES (formato HyperFrames, data-composition-variables del root):
+    caraX, caraY = centro de la cara (px). Las ventanas se ubican desde ahi:
+      chat: izquierda caraX-530, arriba caraY-200 · notificacion: izquierda caraX-200, arriba caraY+250 · terminal: izquierda caraX-450, arriba caraY+450
+    pregunta, respuesta = textos del chat · linea1, linea2, linea3 = lineas de la terminal (el «$» y el «✓» los pone el efecto)
+    notaTitulo, notaTexto = textos de la notificacion.
+-->
+
+    <div id="root" data-composition-id="main" data-start="0" data-duration="8" data-width="1080" data-height="1920"
+      data-composition-variables='[
+        {"id":"caraX","type":"number","label":"Centro de la cara, horizontal (px)","default":530,"min":0,"max":1080,"step":1},
+        {"id":"caraY","type":"number","label":"Centro de la cara, vertical (px)","default":500,"min":0,"max":1920,"step":1},
+        {"id":"pregunta","type":"string","label":"Chat, globo rosado (pedido a Claude; palabra clave en MAYÚSCULAS)","default":"Armame el REEL con 4 efectos"},
+        {"id":"respuesta","type":"string","label":"Chat, respuesta de Claude (palabra clave en MAYÚSCULAS)","default":"Dale, ya lo ARMO."},
+        {"id":"linea1","type":"string","label":"Terminal, línea 1 (va después del $)","default":"claude render"},
+        {"id":"linea2","type":"string","label":"Terminal, línea 2","default":"4 efectos · 1080×1920"},
+        {"id":"linea3","type":"string","label":"Terminal, línea 3 en menta (va después del ✓; palabra clave en MAYÚSCULAS)","default":"Render LISTO"},
+        {"id":"notaTitulo","type":"string","label":"Notificación, título (palabra clave en MAYÚSCULAS)","default":"Reel LISTO"},
+        {"id":"notaTexto","type":"string","label":"Notificación, texto chico","default":"Exportado en 1080×1920"}
+      ]'>
+      <style>
+        @font-face { font-family: "Poppins"; font-weight: 500; src: url("assets/fonts/Poppins-500-latin.woff2") format("woff2"); }
+        @font-face { font-family: "Poppins"; font-weight: 600; src: url("assets/fonts/Poppins-600-latin.woff2") format("woff2"); }
+        @font-face { font-family: "Poppins"; font-weight: 700; src: url("assets/fonts/Poppins-700-latin.woff2") format("woff2"); }
+        @font-face { font-family: "Geist Mono"; font-weight: 400; src: url("assets/fonts/GeistMono-latin.woff2") format("woff2"); }
+        #vf-root { position: absolute; inset: 0; overflow: hidden; background: #141416; font-family: "Poppins", sans-serif; }
+        .vf-media { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; object-fit: cover; }
+        .vf-plane { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; perspective: 1400px; }
+        .vf-win {
+          position: absolute;
+          transform: translate(var(--fx, 0px), var(--fy, 0px)) rotateY(var(--hf-rotate-y, 0deg)) rotateX(var(--hf-rotate-x, 0deg)) translateZ(var(--hf-z, 0px));
+          will-change: transform, opacity;
+        }
+        /* Chat de Claude (atras) */
+        #vf-chat { left: 30px; top: 300px; width: 600px; border-radius: 34px; padding: 0 30px 40px; overflow: hidden;
+          background: linear-gradient(180deg, #f8fadb, #fff3d8); box-shadow: 0 30px 80px rgba(0,0,0,0.45); }
+        .vf-head { display: flex; align-items: center; gap: 18px; margin: 0 -30px 30px; padding: 24px 30px; background: #141416; }
+        .vf-dot { width: 26px; height: 26px; border-radius: 50%; background: #D97757; }
+        .vf-claude { font-weight: 700; font-size: 46px; color: #D97757; }
+        .vf-user { align-self: flex-start; max-width: 290px; background: #ffb9cb; color: #141416; font-size: 44px; font-weight: 600;
+          line-height: 1.22; padding: 20px 24px; border-radius: 28px 28px 8px 28px; }
+        .vf-reply { margin-top: 28px; max-width: 215px; color: #141416; font-size: 44px; font-weight: 600; line-height: 1.22; }
+        /* Terminal (adelante) */
+        #vf-term { left: 80px; top: 950px; width: 700px; border-radius: 28px; background: #0d1117; overflow: hidden;
+          box-shadow: 0 34px 90px rgba(0,0,0,0.6); border: 1px solid rgba(244,241,234,0.14); }
+        .vf-bar { height: 60px; display: flex; align-items: center; gap: 12px; padding: 0 28px; background: #1a1d24; }
+        .vf-bar i { width: 18px; height: 18px; border-radius: 50%; background: rgba(244,241,234,0.35); display: block; }
+        .vf-code { padding: 30px 40px 40px; font-family: "Geist Mono", monospace; font-size: 42px; line-height: 1.45; color: #f4f1ea; }
+        .vf-p { color: #33efe0; }
+        .vf-ok { color: #33efe0; }
+        /* Notificacion (adelante) */
+        #vf-note { left: 330px; top: 750px; width: 600px; border-radius: 40px; padding: 30px 36px; display: flex; align-items: center; gap: 28px;
+          background: rgba(20,20,22,0.86); border: 1.5px solid rgba(253,250,241,0.35); box-shadow: 0 30px 80px rgba(0,0,0,0.5); }
+        .vf-check { flex: none; width: 92px; height: 92px; border-radius: 50%; background: #33efe0; display: grid; place-items: center; }
+        .vf-nt { color: #fdfaf1; font-weight: 700; font-size: 52px; line-height: 1.1; }
+        .vf-ns { color: rgba(253,250,241,0.82); font-weight: 500; font-size: 40px; line-height: 1.2; margin-top: 6px; }
+      </style>
+      <div id="vf-root">
+        <video id="vf-video" class="clip vf-media" src="assets/toma.mp4" muted playsinline data-start="0" data-duration="8" data-track-index="1"></video>
+
+        <!-- ATRAS de ella -->
+        <div class="vf-plane" id="vf-back" data-layout-allow-overlap>
+          <div class="vf-win" id="vf-chat">
+            <div class="vf-head"><div class="vf-dot"></div><div class="vf-claude">Claude</div></div>
+            <div style="display:flex;flex-direction:column">
+              <div class="vf-user" id="vf-ask"></div>
+              <div class="vf-reply" id="vf-ans"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Persona recortada: tapa la ventana de atras -->
+        <video id="vf-cut" class="clip vf-media" src="assets/recorte.webm" muted playsinline data-start="0" data-duration="8" data-track-index="2"></video>
+
+        <!-- ADELANTE de ella -->
+        <div class="vf-plane" id="vf-front" data-layout-allow-overlap>
+          <div class="vf-win" id="vf-term">
+            <div class="vf-bar"><i></i><i></i><i></i></div>
+            <div class="vf-code">
+              <div id="vf-l1"><span class="vf-p">$</span> <span id="vf-t1"></span></div>
+              <div id="vf-l2"></div>
+              <div id="vf-l3" class="vf-ok">✓ <span id="vf-t3"></span></div>
+            </div>
+          </div>
+          <div class="vf-win" id="vf-note">
+            <div class="vf-check">
+              <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#141416" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>
+            </div>
+            <div><div class="vf-nt" id="vf-nt"></div><div class="vf-ns" id="vf-ns"></div></div>
+          </div>
+        </div>
+        <div id="vf-drv" class="clip" data-start="0" data-duration="8" data-track-index="0" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none"></div>
+      </div>
+      <script>
+        (function () {
+          var HF = window.__hyperframes;
+          var V = (HF && HF.getVariables && HF.getVariables()) || {};
+          function num(id, d) { var n = parseFloat(V[id]); return isFinite(n) ? n : d; }
+          function str(id, d) { var s = V[id]; return (typeof s === "string" && s.trim() !== "") ? s : d; }
+          document.getElementById("vf-ask").textContent = str("pregunta", "Armame el REEL con 4 efectos");
+          document.getElementById("vf-ans").textContent = str("respuesta", "Dale, ya lo ARMO.");
+          document.getElementById("vf-t1").textContent = str("linea1", "claude render");
+          document.getElementById("vf-l2").textContent = str("linea2", "4 efectos · 1080×1920");
+          document.getElementById("vf-t3").textContent = str("linea3", "Render LISTO");
+          document.getElementById("vf-nt").textContent = str("notaTitulo", "Reel LISTO");
+          document.getElementById("vf-ns").textContent = str("notaTexto", "Exportado en 1080×1920");
+
+          // Ubicacion desde la cara (calibrado con la toma original: cara en 530, 500), sin salirse del cuadro
+          var CX = num("caraX", 530), CY = num("caraY", 500);
+          function place(id, x, y, w, h) {
+            var e = document.getElementById(id);
+            e.style.left = Math.round(Math.max(20, Math.min(1080 - w - 20, x))) + "px";
+            e.style.top = Math.round(Math.max(120, Math.min(1920 - h - 120, y))) + "px";
+          }
+          place("vf-chat", CX - 530, CY - 200, 600, 420);
+          place("vf-note", CX - 200, CY + 250, 600, 170);
+          place("vf-term", CX - 450, CY + 450, 700, 330);
+
+          var tl = gsap.timeline({ paused: true });
+          // Entrada en profundidad (camera-rig-depth-stack): giro + profundidad + opacidad
+          function enter(sel, at, from, to) {
+            tl.fromTo(sel,
+              { "--hf-rotate-y": from[0] + "deg", "--hf-rotate-x": from[1] + "deg", "--hf-z": from[2] + "px", opacity: 0 },
+              { "--hf-rotate-y": to[0] + "deg", "--hf-rotate-x": to[1] + "deg", "--hf-z": to[2] + "px", opacity: 1, duration: 1.0, ease: "power3.out" }, at);
+          }
+          enter("#vf-chat", 0.5, [-28, 12, -260], [10, -3, -40]);
+          enter("#vf-term", 1.3, [24, 14, 260], [-9, -4, 60]);
+          enter("#vf-note", 2.6, [-18, -10, 320], [6, 3, 90]);
+          // Texto del chat y la terminal, de a una linea
+          tl.fromTo("#vf-ask", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.4, ease: "power2.out" }, 0.8);
+          tl.fromTo("#vf-ans", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.4, ease: "power2.out" }, 1.5);
+          tl.fromTo("#vf-l1", { opacity: 0 }, { opacity: 1, duration: 0.2 }, 1.6);
+          tl.fromTo("#vf-l2", { opacity: 0 }, { opacity: 1, duration: 0.2 }, 2.0);
+          tl.fromTo("#vf-l3", { opacity: 0 }, { opacity: 1, duration: 0.2 }, 2.4);
+          // Flotan con paralaje: lo de atras se mueve poco, lo de adelante mas (el centro, ella, no se mueve)
+          tl.to("#vf-back", { x: -14, y: 10, duration: 5, ease: "sine.inOut" }, 3);
+          tl.to("#vf-term", { "--fx": "26px", "--fy": "-22px", duration: 5, ease: "sine.inOut" }, 3);
+          tl.to("#vf-note", { "--fx": "-30px", "--fy": "18px", duration: 5, ease: "sine.inOut" }, 3.3);
+          window.__timelines = window.__timelines || {};
+          window.__timelines["main"] = tl;
+        })();
+      </script>
+    </div>
+  </body>
+</html>

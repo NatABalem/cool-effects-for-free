@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      @font-face { font-family: "Bricolage Grotesque"; src: url("assets/fonts/BricolageGrotesque-latin.woff2") format("woff2"); font-weight: 200 800; }
+      @font-face { font-family: "Bricolage Grotesque"; src: url("assets/fonts/BricolageGrotesque-latin-ext.woff2") format("woff2"); font-weight: 200 800; unicode-range: U+0100-024F, U+1E00-1EFF; }
+      @font-face { font-family: "Poppins"; src: url("assets/fonts/Poppins-500-latin.woff2") format("woff2"); font-weight: 500; }
+      @font-face { font-family: "Poppins"; src: url("assets/fonts/Poppins-600-latin.woff2") format("woff2"); font-weight: 600; }
+      @font-face { font-family: "Poppins"; src: url("assets/fonts/Poppins-700-latin.woff2") format("woff2"); font-weight: 700; }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1920px; overflow: hidden; background: #0d1117; }
+      #root { position: relative; width: 100%; height: 100%; }
+    </style>
+  </head>
+  <body>
+<!--
+  Chat (efecto 19 de la idea 038, «chat que vuela»): tres tarjetas de chat (mensaje + 2 respuestas de Claude) llegan
+  desde el fondo, se quedan un momento DEBAJO de la cara y pasan volando por encima de la cámara.
+  ADAPTADO de zoom-through-transition (heygen-com/hyperframes): empuje (escala + blur), barrido de luz (.fx) y
+  parpadeo de color (.rgb, repeat 3 + yoyo, steps(1)) en el paso.
+  + burbujas ADAPTADAS de ai-chat-reveal (heygen-com/hyperframes). Colores de Natalie Digital; «Claude» en #D97757.
+  Recorte: no.
+  VARIABLES (formato HyperFrames, data-composition-variables del root):
+    mensaje1 = lo que escribe la persona; mensaje2 y mensaje3 = respuestas de Claude.
+      Una palabra entre asteriscos (*GUION*) sale en negrita rosada #ff5299.
+    tarjetasY = borde de arriba de las tarjetas (px) = CARA_Y + ALTO_CARA × 1.64 (queda debajo del mentón).
+-->
+
+    <div id="root" data-composition-id="main" data-start="0" data-duration="8" data-width="1080" data-height="1920"
+      data-composition-variables='[
+        {"id":"mensaje1","type":"string","label":"Mensaje de la persona (palabra entre *asteriscos* = rosada)","default":"Necesito un *GUION* para mi reel"},
+        {"id":"mensaje2","type":"string","label":"Primera respuesta de Claude (palabra entre *asteriscos* = rosada)","default":"Te armo 3 *GANCHOS* y el guion completo."},
+        {"id":"mensaje3","type":"string","label":"Segunda respuesta de Claude (palabra entre *asteriscos* = rosada)","default":"Guion listo. Ahora lo pasamos a *VIDEO*."},
+        {"id":"tarjetasY","type":"number","label":"Borde de arriba de las tarjetas (px) = CARA_Y + ALTO_CARA × 1.64","default":1040,"min":300,"max":1500,"step":1}
+      ]'>
+<div id="chat">
+    <style>
+          #chat { position: absolute; inset: 0; overflow: hidden; background: #0d1117; }
+          #e19-cam { position: absolute; inset: 0; will-change: transform; }
+          #e19-cam video { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; object-fit: cover; }
+          .e19-card {
+            position: absolute;
+            left: 160px;
+            top: 1040px;
+            width: 760px;
+            padding: 44px 48px;
+            border-radius: 34px;
+            background: linear-gradient(180deg, #f8fadb, #fff3d8);
+            color: #0d1117;
+            font-family: "Poppins", sans-serif;
+            font-weight: 500;
+            font-size: 40px;
+            line-height: 1.32;
+            box-shadow: 0 30px 70px rgba(13, 17, 23, 0.45);
+            opacity: 0;
+            will-change: transform, opacity, filter;
+          }
+          .e19-card.user { border-bottom-right-radius: 10px; }
+          .e19-card.bot { border-top-left-radius: 10px; }
+          .e19-who {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            margin-bottom: 18px;
+            font-family: "Bricolage Grotesque", sans-serif;
+            font-weight: 800;
+            font-size: 36px;
+            color: #d97757;
+          }
+          .e19-who i { display: block; width: 16px; height: 16px; border-radius: 50%; background: #d97757; }
+          .e19-tag {
+            margin-bottom: 18px;
+            font-family: "Bricolage Grotesque", sans-serif;
+            font-weight: 800;
+            font-size: 34px;
+            color: #ff5299;
+          }
+          .e19-card b { font-weight: 700; color: #ff5299; }
+          /* barrido de luz y parpadeo de color: de zoom-through-transition (.fx / .rgb) */
+          .e19-fx {
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(90deg, transparent, rgba(253, 250, 241, 0.6), transparent);
+            mix-blend-mode: screen;
+            transform: translateX(-110%);
+            pointer-events: none;
+          }
+          .e19-rgb {
+            position: absolute;
+            inset: 0;
+            opacity: 0;
+            background: linear-gradient(90deg, rgba(255, 82, 153, 0.3), transparent, rgba(51, 239, 224, 0.3));
+            pointer-events: none;
+          }
+        </style>
+
+        <div id="e19-cam">
+          <video id="e19-video" class="clip" src="assets/toma.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="0" data-track-index="0"></video>
+        </div>
+
+        <div class="e19-card user" id="e19-c1" data-layout-allow-overlap>
+          <div class="e19-tag">Mensaje</div>
+          <span class="e19-txt" id="e19-t1">Necesito un <b>GUION</b> para mi reel</span>
+        </div>
+        <div class="e19-card bot" id="e19-c2" data-layout-allow-overlap>
+          <div class="e19-who"><i></i>Claude</div>
+          <span class="e19-txt" id="e19-t2">Te armo 3 <b>GANCHOS</b> y el guion completo.</span>
+        </div>
+        <div class="e19-card bot" id="e19-c3" data-layout-allow-overlap>
+          <div class="e19-who"><i></i>Claude</div>
+          <span class="e19-txt" id="e19-t3">Guion listo. Ahora lo pasamos a <b>VIDEO</b>.</span>
+        </div>
+
+        <div class="e19-fx" id="e19-fx"></div>
+        <div class="e19-rgb" id="e19-rgb"></div>
+
+    <script>
+      (function () {
+        "use strict";
+        var HF = window.__hyperframes;
+        var V = (HF && HF.getVariables && HF.getVariables()) || {};
+        function num(id, d) { var n = parseFloat(V[id]); return isFinite(n) ? n : d; }
+        function esc(t) { return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+        function rich(t) { return esc(t).replace(/\*([^*]+)\*/g, "<b>$1</b>"); }
+        var DEF = ["Necesito un *GUION* para mi reel", "Te armo 3 *GANCHOS* y el guion completo.", "Guion listo. Ahora lo pasamos a *VIDEO*."];
+        for (var m = 1; m <= 3; m++) document.getElementById("e19-t" + m).innerHTML = rich(String(V["mensaje" + m] || DEF[m - 1]));
+        var TOP = num("tarjetasY", 1040);
+        document.querySelectorAll(".e19-card").forEach(function (c) {
+          c.style.top = TOP + "px";
+          // si una tarjeta larga se sale por abajo, se sube lo justo
+          var h = c.offsetHeight; if (TOP + h > 1860) c.style.top = Math.max(0, 1860 - h) + "px";
+        });
+
+        var tl = gsap.timeline({ paused: true });
+        // cada tarjeta: llega desde el fondo, espera, y pasa volando por la cámara
+        function card(sel, start, hold) {
+          tl.fromTo(sel, { opacity: 0, scale: 0.15, y: -260, filter: "blur(14px)" },
+            { opacity: 1, scale: 1, y: 0, filter: "blur(0px)", duration: 0.8, ease: "power3.out" }, start);
+          var flyAt = start + 0.8 + hold;
+          tl.to(sel, { opacity: 0, scale: 3.4, y: 520, filter: "blur(12px)", duration: 0.55, ease: "power3.in" }, flyAt);
+          // empuje de cámara (from-scale de zoom-through) en el paso
+          tl.to("#e19-cam", { scale: 1.05, duration: 0.3, ease: "power3.in" }, flyAt + 0.25);
+          tl.to("#e19-cam", { scale: 1, duration: 0.5, ease: "power3.out" }, flyAt + 0.55);
+          // .fx: barrido de luz
+          tl.fromTo("#e19-fx", { x: "-110%" }, { x: "110%", duration: 0.58, ease: "power2.inOut" }, flyAt + 0.18);
+          // .rgb: parpadeo (repeat 3 + yoyo, steps(1)), igual que el original
+          tl.fromTo("#e19-rgb", { opacity: 0, x: -16 }, { opacity: 0.6, x: 16, repeat: 3, yoyo: true, duration: 0.07, ease: "steps(1)" }, flyAt + 0.32);
+          return flyAt + 0.55;
+        }
+        gsap.set(".e19-card", { transformOrigin: "50% 50%" });
+        var t = card("#e19-c1", 0.4, 1.0);
+        t = card("#e19-c2", t, 1.2);
+        card("#e19-c3", t, 0.85);
+        tl.set({}, {}, 8);
+        window.__timelines = window.__timelines || {};
+        window.__timelines["main"] = tl;
+      })();
+    </script>
+  </div>
+
+    </div>
+  </body>
+</html>

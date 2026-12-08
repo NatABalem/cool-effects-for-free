@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1920px; overflow: hidden; background: #0d1117; }
+      #root { position: relative; width: 100%; height: 100%; }
+    </style>
+  </head>
+  <body>
+<!--
+  Zoom infinito: dentro de la toma hay un cuadrito con la misma toma, y adentro otro, y otro (efecto Droste).
+  La cámara entra al cuadrito 4 veces sin corte.
+  ADAPTADO de transitions-scale (heygen-com/hyperframes): su transición «Zoom Through» (la escena se agranda
+  hasta pasar a la siguiente). La idea del empuje con cuadro marcado viene de zoom-through-transition
+  (heygen-com/hyperframes). Hecho a mano encima: los cuadros anidados con la misma toma en cada nivel.
+  VARIABLES (formato HyperFrames, data-composition-variables del root):
+    cuadroX, cuadroY = esquina de arriba a la izquierda del cuadrito (px). El cuadrito mide 270 x 480 px
+    (1/4 de la pantalla) y tiene que quedar FUERA de la cara.
+-->
+
+    <div id="root" data-composition-id="main" data-start="0" data-duration="8" data-width="1080" data-height="1920"
+      data-composition-variables='[
+        {"id":"cuadroX","type":"number","label":"Cuadrito, borde izquierdo (px): 730 si la cara está a la izquierda o al centro (CARA_X ≤ 600), 80 si está a la derecha","default":730,"min":40,"max":770,"step":1},
+        {"id":"cuadroY","type":"number","label":"Cuadrito, borde de arriba (px) = CARA_Y + ALTO_CARA × 1.273 (máximo 1400)","default":920,"min":40,"max":1400,"step":1}
+      ]'>
+<div id="zoom-infinito">
+    <style>
+      #zoom-infinito { position: absolute; inset: 0; overflow: hidden; background: #0d1117; }
+      #zi-cam { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; }
+      .zi-lvl { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; }
+      /* cuadro dentro del cuadro: 1/4 del tamaño (la posición la pone el script con las variables) */
+      .zi-sub {
+        left: 730px; top: 920px;
+        transform: scale(0.25); transform-origin: 0 0;
+        outline: 36px solid #FDFAF1;
+        box-shadow: 0 30px 140px rgba(0, 0, 0, 0.55);
+      }
+      .zi-vid { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; object-fit: cover; }
+    </style>
+    <div id="zi-cam" data-layout-allow-overflow>
+<div class="zi-lvl" id="zi-lvl0">
+  <video id="zi-vid0" class="clip zi-vid" data-start="0" data-duration="8" data-track-index="0" muted playsinline src="assets/toma.mp4"></video>
+  <div class="zi-lvl zi-sub" id="zi-lvl1">
+  <video id="zi-vid1" class="clip zi-vid" data-start="0" data-duration="8" data-track-index="1" muted playsinline src="assets/toma.mp4"></video>
+  <div class="zi-lvl zi-sub" id="zi-lvl2">
+  <video id="zi-vid2" class="clip zi-vid" data-start="0" data-duration="8" data-track-index="2" muted playsinline src="assets/toma.mp4"></video>
+  <div class="zi-lvl zi-sub" id="zi-lvl3">
+  <video id="zi-vid3" class="clip zi-vid" data-start="0" data-duration="8" data-track-index="3" muted playsinline src="assets/toma.mp4"></video>
+  <div class="zi-lvl zi-sub" id="zi-lvl4">
+  <video id="zi-vid4" class="clip zi-vid" data-start="0" data-duration="8" data-track-index="4" muted playsinline src="assets/toma.mp4"></video>
+</div>
+</div>
+</div>
+</div>
+</div>
+    </div>
+
+    <script>
+      (function () {
+        var HF = window.__hyperframes;
+        var V = (HF && HF.getVariables && HF.getVariables()) || {};
+        function num(id, d) { var n = parseFloat(V[id]); return isFinite(n) ? n : d; }
+        var FX = num("cuadroX", 730), FY = num("cuadroY", 920);
+        var S = 0.25;
+        document.querySelectorAll(".zi-sub").forEach(function (el) { el.style.left = FX + "px"; el.style.top = FY + "px"; });
+
+        var tl = gsap.timeline({ paused: true });
+        // Punto fijo del zoom: F / (1 - s), con F = esquina del cuadrito y s = 0.25
+        gsap.set("#zi-cam", { transformOrigin: (FX / (1 - S)) + "px " + (FY / (1 - S)) + "px" });
+        // Igual que «Zoom Through» de transitions-scale: la escena se agranda hasta pasar.
+        // Se agranda x4 (1/s) y el cuadro de adentro queda igual a la pantalla: se vuelve a 1 sin corte.
+        var starts = [0.7, 2.6, 4.5, 6.4];
+        starts.forEach(function (t) {
+          tl.fromTo("#zi-cam", { scale: 1 }, { scale: 4, duration: 1.2, ease: "power3.inOut", immediateRender: false }, t);
+          tl.set("#zi-cam", { scale: 1 }, t + 1.2);
+        });
+        tl.set({}, {}, 8);
+        window.__timelines = window.__timelines || {};
+        window.__timelines["main"] = tl;
+      })();
+    </script>
+  </div>
+
+    </div>
+  </body>
+</html>

@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1920px; overflow: hidden; background: #0d1117; }
+      #root { position: relative; width: 100%; height: 100%; overflow: hidden; background: #0d1117; }
+    </style>
+  </head>
+  <body>
+<!--
+  Vidrio roto: un golpe en el pecho agrieta la pantalla en telaraña, y la pantalla se rompe en pedazos GRANDES
+  que vuelan hacia la cámara y caen; debajo sigue la toma, un poco más cerca, como plano nuevo.
+  ADAPTADO de vfx-shatter (heygen-com/hyperframes): semillas con generador fijo (mulberry32), semillas concentradas
+  cerca del impacto, cada pedazo es una celda de Voronoi (rayos contra bisectrices), fases limpio -> grietas -> pedazos
+  y física determinista calculada desde t en cada cuadro. El original usa three.js + "HTML-in-Canvas"
+  (flag experimental de Chrome); acá los pedazos son SVG (cuadro congelado recortado con clipPath) con CSS 3D.
+  Hecho a mano: la telaraña (rayos quebrados + anillos), el borde doble de las grietas (oscuro + claro, se ve sobre
+  fondo claro y oscuro), la zona de la cara sin grietas y que los pedazos de la cara salgan de costado.
+  Tiempos: 0-1.3 limpio | 1.3 golpe (destello + sacudón) y telaraña | 1.8-2.3 se marcan los bordes de los pedazos |
+  2.6 se rompe: pedazos vuelan y caen (afuera de cuadro a los ~4.3 s) | debajo la toma x1.15 -> x1.05.
+  El cuadro congelado (assets/cuadro-impacto.png, 2,6 s) lo saca extra.sh.
+  VARIABLES (formato HyperFrames, data-composition-variables del root):
+    golpeX, golpeY = punto del golpe (px). Por defecto en el pecho. Si cae sobre la cara, se baja solo.
+    caraX, caraY = centro de la cara (px); caraRadio = radio (px) de la zona de la cara donde NO se dibujan grietas.
+-->
+
+    <div id="root" data-composition-id="main" data-start="0" data-duration="8" data-width="1080" data-height="1920"
+      data-composition-variables='[
+        {"id":"golpeX","type":"number","label":"Punto del golpe, horizontal (px) = centro de la cara X + 10","default":540,"min":0,"max":1080,"step":1},
+        {"id":"golpeY","type":"number","label":"Punto del golpe, vertical (px), en el pecho = centro de la cara Y + alto de la cara × 1.2","default":896,"min":0,"max":1920,"step":1},
+        {"id":"caraX","type":"number","label":"Centro de la cara, horizontal (px)","default":530,"min":0,"max":1080,"step":1},
+        {"id":"caraY","type":"number","label":"Centro de la cara, vertical (px)","default":500,"min":0,"max":1920,"step":1},
+        {"id":"caraRadio","type":"number","label":"Zona de la cara sin grietas, radio (px) = alto de la cara × 0.6","default":198,"min":60,"max":600,"step":1}
+      ]'>
+<div id="vidrio">
+    <style>
+      #vidrio { position: absolute; inset: 0; width: 1080px; height: 1920px; overflow: hidden; background: #0d1117; }
+      #vr-shake { position: absolute; inset: 0; }
+      #toma-wrap { position: absolute; inset: 0; transform-origin: 530px 500px; }
+      #toma { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+      #brillo {
+        position: absolute; inset: 0; opacity: 0;
+        background: linear-gradient(115deg, transparent 22%, rgba(255,255,255,0.10) 38%, transparent 52%, rgba(255,255,255,0.06) 70%, transparent 80%);
+      }
+      #grietas, #pedazos { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; }
+      #pedazos { opacity: 0; perspective: 1600px; perspective-origin: 540px 900px; }
+      .pedazo {
+        position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; overflow: visible;
+        will-change: transform; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+      }
+      #destello {
+        position: absolute; left: 0; top: 0; width: 900px; height: 900px; border-radius: 50%;
+        background: radial-gradient(circle, rgba(244, 241, 234, 0.95) 0%, rgba(244, 241, 234, 0.35) 25%, transparent 65%);
+        opacity: 0;
+      }
+    </style>
+
+    <div id="vr-shake">
+      <!-- La toma (sigue debajo de todo) -->
+      <div id="toma-wrap">
+        <video id="toma" class="clip" src="assets/toma.mp4" muted playsinline
+          data-start="0" data-duration="8" data-track-index="0"></video>
+      </div>
+      <div id="brillo"></div>
+
+      <!-- Grietas sobre la toma viva (el dibujo vive en <defs> y se reusa dentro de cada pedazo) -->
+      <svg id="grietas" viewBox="0 0 1080 1920" data-layout-allow-overflow>
+        <defs id="vr-defs"></defs>
+        <use href="#vr-arte"></use>
+      </svg>
+
+      <!-- Pedazos (cuadro congelado del instante del golpe) -->
+      <div id="pedazos" data-layout-allow-overflow></div>
+
+      <div id="destello"></div>
+    </div>
+
+    <script>
+      (function () {
+        var HF = window.__hyperframes;
+        var V = (HF && HF.getVariables && HF.getVariables()) || {};
+        function num(id, d) { var n = parseFloat(V[id]); return isFinite(n) ? n : d; }
+        var W = 1080, H = 1920;
+        var CX = num("caraX", 530), CY = num("caraY", 500), CR = num("caraRadio", 198);
+        var IX = num("golpeX", 540), IY = num("golpeY", 896);
+        // el golpe nunca en la cara: si cae cerca, se baja al pecho
+        if (Math.hypot(IX - CX, IY - CY) < CR * 1.6) { IX = CX + 10; IY = Math.min(H - 200, CY + CR * 2); }
+        IX = Math.max(80, Math.min(W - 80, IX)); IY = Math.max(80, Math.min(H - 80, IY));
+        document.getElementById("toma-wrap").style.transformOrigin = CX + "px " + CY + "px";
+
+        var IMPACT = 1.3, EDGES = 1.8, SHATTER = 2.6;
+
+        // ---- mulberry32, semilla fija (igual que el original) ----
+        var seed = 42;
+        function rng() {
+          seed |= 0;
+          seed = (seed + 0x6d2b79f5) | 0;
+          var t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        }
+
+        // ---- semillas: pocas y separadas = pedazos GRANDES; un anillo de 7 alrededor del golpe ----
+        var seeds = [];
+        var NEAR = 7;
+        for (var k = 0; k < NEAR; k++) {
+          var ang = (k / NEAR) * Math.PI * 2 + rng() * 0.5, rad = 150 + rng() * 140;
+          seeds.push({ x: Math.min(W - 1, Math.max(1, IX + Math.cos(ang) * rad)), y: Math.min(H - 1, Math.max(1, IY + Math.sin(ang) * rad)) });
+        }
+        var tries = 0;
+        while (seeds.length < 26 && tries < 4000) {
+          tries++;
+          var p = { x: rng() * W, y: rng() * H }, ok = true;
+          for (var j = 0; j < seeds.length; j++) if (Math.hypot(p.x - seeds[j].x, p.y - seeds[j].y) < 250) { ok = false; break; }
+          if (ok) seeds.push(p);
+        }
+
+        // ---- celdas de Voronoi (rayos contra bisectrices, como el original) ----
+        function cells() {
+          var out = [], ANGLES = 90;
+          for (var i = 0; i < seeds.length; i++) {
+            var cx = seeds[i].x, cy = seeds[i].y, verts = [];
+            for (var a = 0; a < ANGLES; a++) {
+              var th = (a / ANGLES) * Math.PI * 2, dx = Math.cos(th), dy = Math.sin(th), minT = 1e9;
+              for (var j = 0; j < seeds.length; j++) {
+                if (j === i) continue;
+                var mx = (cx + seeds[j].x) / 2, my = (cy + seeds[j].y) / 2;
+                var nx = seeds[j].x - cx, ny = seeds[j].y - cy;
+                var den = dx * nx + dy * ny;
+                if (den <= 1e-4) continue;
+                var t = ((mx - cx) * nx + (my - cy) * ny) / den;
+                if (t > 1e-3 && t < minT) minT = t;
+              }
+              if (dx > 0) minT = Math.min(minT, (W - cx) / dx);
+              if (dx < 0) minT = Math.min(minT, -cx / dx);
+              if (dy > 0) minT = Math.min(minT, (H - cy) / dy);
+              if (dy < 0) minT = Math.min(minT, -cy / dy);
+              verts.push({ x: cx + dx * minT, y: cy + dy * minT });
+            }
+            var gx = 0, gy = 0;
+            verts.forEach(function (v) { gx += v.x; gy += v.y; });
+            gx /= verts.length; gy /= verts.length;
+            out.push({ verts: verts, cx: gx, cy: gy });
+          }
+          return out;
+        }
+        var shards = cells();
+        function pts(vs) { return vs.map(function (v) { return v.x.toFixed(1) + "," + v.y.toFixed(1); }).join(" "); }
+
+        var NS = "http://www.w3.org/2000/svg";
+        var defs = document.getElementById("vr-defs");
+        // mascara: la zona de la cara queda sin grietas (borde suave)
+        defs.innerHTML =
+          '<radialGradient id="vr-gcara"><stop offset="0" stop-color="#000"/><stop offset="0.7" stop-color="#000"/><stop offset="1" stop-color="#fff"/></radialGradient>' +
+          '<mask id="vr-sin-cara" maskUnits="userSpaceOnUse" x="0" y="0" width="1080" height="1920">' +
+          '<rect x="0" y="0" width="1080" height="1920" fill="#fff"/>' +
+          '<circle cx="' + CX + '" cy="' + CY + '" r="' + (CR * 1.25).toFixed(0) + '" fill="url(#vr-gcara)"/></mask>';
+        var arte = document.createElementNS(NS, "g");
+        arte.setAttribute("id", "vr-arte");
+        arte.setAttribute("mask", "url(#vr-sin-cara)");
+        arte.setAttribute("fill", "none");
+        arte.setAttribute("stroke-linecap", "round");
+        arte.setAttribute("stroke-linejoin", "round");
+        defs.appendChild(arte);
+
+        // cada grieta = trazo oscuro ancho debajo + trazo claro encima
+        function grieta(d, ancho, cls) {
+          var g = document.createElementNS(NS, "g");
+          g.setAttribute("class", cls);
+          var a = document.createElementNS(NS, "path");
+          a.setAttribute("d", d); a.setAttribute("stroke", "rgba(8,10,14,0.55)"); a.setAttribute("stroke-width", (ancho * 2.4).toFixed(1));
+          var b = document.createElementNS(NS, "path");
+          b.setAttribute("d", d); b.setAttribute("stroke", "rgba(255,255,255,0.96)"); b.setAttribute("stroke-width", ancho.toFixed(1));
+          g.appendChild(a); g.appendChild(b);
+          arte.appendChild(g);
+          return g;
+        }
+
+        // ---- telaraña: rayos quebrados desde el golpe ----
+        var RAYS = 16, RINGS = [55, 120, 205, 310, 440, 600];
+        var rayPts = [];
+        for (var r = 0; r < RAYS; r++) {
+          var base = (r / RAYS) * Math.PI * 2 + (rng() - 0.5) * 0.25;
+          var list = [{ x: IX, y: IY }], a0 = base, len = 0, maxLen = 900 + rng() * 700;
+          while (len < maxLen) {
+            len += 70 + rng() * 90;
+            a0 = base + (rng() - 0.5) * 0.22;
+            var np = { x: IX + Math.cos(a0) * len, y: IY + Math.sin(a0) * len };
+            if (Math.hypot(np.x - CX, np.y - CY) < CR * 1.3) break; // el rayo se corta antes de la cara
+            list.push(np);
+          }
+          if (list.length < 2) list.push({ x: IX + Math.cos(base) * 40, y: IY + Math.sin(base) * 40 });
+          rayPts.push(list);
+          var d = "M" + list.map(function (q) { return q.x.toFixed(1) + " " + q.y.toFixed(1); }).join(" L");
+          grieta(d, r % 3 === 0 ? 3.6 : 2.8, "rayo");
+        }
+        function onRay(rr, radius) { // punto del rayo rr a esa distancia del golpe
+          var L = rayPts[rr];
+          for (var i = 1; i < L.length; i++) {
+            var d1 = Math.hypot(L[i].x - IX, L[i].y - IY);
+            if (d1 >= radius) {
+              var p0 = L[i - 1], d0 = Math.hypot(p0.x - IX, p0.y - IY), f = (radius - d0) / Math.max(1, d1 - d0);
+              return { x: p0.x + (L[i].x - p0.x) * f, y: p0.y + (L[i].y - p0.y) * f };
+            }
+          }
+          return L[L.length - 1];
+        }
+        // ---- anillos de la telaraña (curvados hacia el golpe, con huecos) ----
+        RINGS.forEach(function (rad, ri) {
+          for (var r = 0; r < RAYS; r++) {
+            if (ri > 1 && rng() < 0.3) continue;
+            var p1 = onRay(r, rad * (0.92 + rng() * 0.16)), p2 = onRay((r + 1) % RAYS, rad * (0.92 + rng() * 0.16));
+            var mx = (p1.x + p2.x) / 2, my = (p1.y + p2.y) / 2;
+            var cxp = IX + (mx - IX) * 0.86, cyp = IY + (my - IY) * 0.86;
+            grieta("M" + p1.x.toFixed(1) + " " + p1.y.toFixed(1) + " Q" + cxp.toFixed(1) + " " + cyp.toFixed(1) + " " + p2.x.toFixed(1) + " " + p2.y.toFixed(1),
+              ri < 2 ? 3 : 2.4, "anillo anillo-" + ri);
+          }
+        });
+        // ---- bordes de los pedazos (las lineas por donde se va a romper) ----
+        var bordes = [];
+        shards.forEach(function (sd) {
+          var g = grieta("M" + pts(sd.verts).replace(/ /g, " L") + " Z", 2.2, "borde");
+          bordes.push({ el: g, d: Math.hypot(sd.cx - IX, sd.cy - IY) });
+        });
+        // empiezan invisibles; los rayos se dibujan con dash
+        arte.querySelectorAll(".rayo path").forEach(function (p) {
+          var L = p.getTotalLength ? p.getTotalLength() : 1600;
+          p.setAttribute("stroke-dasharray", L.toFixed(0)); p.setAttribute("stroke-dashoffset", L.toFixed(0));
+        });
+        arte.querySelectorAll(".anillo, .borde").forEach(function (g) { g.setAttribute("opacity", "0"); });
+
+        // ---- pedazos: cuadro congelado recortado por su celda + las grietas de ese pedazo ----
+        var pedazos = document.getElementById("pedazos");
+        var phys = [];
+        shards.forEach(function (sd, i) {
+          var svg = document.createElementNS(NS, "svg");
+          svg.setAttribute("class", "pedazo");
+          svg.setAttribute("viewBox", "0 0 1080 1920");
+          var P = pts(sd.verts);
+          svg.innerHTML =
+            '<defs><clipPath id="vr-c' + i + '"><polygon points="' + P + '"/></clipPath>' +
+            '<linearGradient id="vr-s' + i + '" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0.22"/><stop offset="0.5" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity="0.12"/></linearGradient></defs>' +
+            '<g clip-path="url(#vr-c' + i + ')">' +
+            '<image href="assets/cuadro-impacto.png" x="0" y="0" width="1080" height="1920" preserveAspectRatio="none"/>' +
+            '<use href="#vr-arte"/>' +
+            '<polygon points="' + P + '" fill="url(#vr-s' + i + ')"/></g>' +
+            '<polygon points="' + P + '" fill="none" stroke="rgba(255,255,255,0.9)" stroke-width="4" stroke-linejoin="round"/>';
+          svg.style.transformOrigin = sd.cx.toFixed(1) + "px " + sd.cy.toFixed(1) + "px";
+          pedazos.appendChild(svg);
+          var fx = sd.cx - IX, fy = sd.cy - IY, fl = Math.hypot(fx, fy) + 1;
+          var near = Math.max(0, 1 - fl / 1200);
+          var speed = 300 + rng() * 300 + near * 600; // px/s, mas rapido cerca del golpe
+          var vx = (fx / fl) * speed * 0.9, vy = (fy / fl) * speed * 0.3 - 80, vz = 250 + rng() * 450 + near * 300;
+          // los pedazos de la cara salen de costado, rapido, para no quedarse sobre ella
+          // los pedazos de arriba (cara y pelo) salen rapido de costado y se apagan antes, para no caer sobre la cara
+          var alto = sd.cy < CY + CR * 1.5;
+          if (alto) { vx = (sd.cx >= CX ? 1 : -1) * (1000 + rng() * 400); vy = -250 - rng() * 200; vz += 300; }
+          phys.push({
+            el: svg, vx: vx, vy: vy, vz: vz, fin: alto ? 0.5 : 1.2, fade: alto ? 0.3 : 0.5,
+            wx: (rng() - 0.5) * 70, wy: (rng() - 0.5) * 70, wz: (rng() - 0.5) * 260,
+            delay: (fl / 1400) * 0.12,
+          });
+        });
+
+        var GRAVITY = 2300; // px/s^2
+        function applyPhysics(t) {
+          for (var k = 0; k < phys.length; k++) {
+            var p = phys[k];
+            var tt = Math.max(0, t - p.delay);
+            var x = p.vx * tt, y = p.vy * tt + 0.5 * GRAVITY * tt * tt, z = p.vz * tt;
+            var o = tt < p.fin ? 1 : Math.max(0, 1 - (tt - p.fin) / p.fade);
+            p.el.style.transform =
+              "translate3d(" + x.toFixed(1) + "px," + y.toFixed(1) + "px," + z.toFixed(1) + "px)" +
+              " rotateX(" + (p.wx * tt).toFixed(1) + "deg) rotateY(" + (p.wy * tt).toFixed(1) + "deg) rotateZ(" + (p.wz * tt).toFixed(1) + "deg)";
+            p.el.style.opacity = o.toFixed(3);
+          }
+        }
+        // mismo truco que el original: un setter que se ejecuta en cada seek
+        var drv = { _t: 0, get t() { return this._t; }, set t(v) { this._t = v; applyPhysics(v); } };
+        applyPhysics(0);
+
+        var tl = gsap.timeline({ paused: true });
+
+        // golpe: destello + sacudón + brillo de vidrio
+        gsap.set("#destello", { x: IX - 450, y: IY - 450, scale: 0.3 });
+        tl.to("#destello", { opacity: 0.9, scale: 0.55, duration: 0.06, ease: "power2.out" }, IMPACT);
+        tl.to("#destello", { opacity: 0, duration: 0.35, ease: "power1.in" }, IMPACT + 0.08);
+        tl.set("#vr-shake", { scale: 1.04 }, IMPACT);
+        tl.to("#vr-shake", { x: -14, y: 8, duration: 0.04, ease: "none" }, IMPACT);
+        tl.to("#vr-shake", { x: 10, y: -6, duration: 0.05, ease: "none" }, IMPACT + 0.04);
+        tl.to("#vr-shake", { x: -5, y: 3, duration: 0.05, ease: "none" }, IMPACT + 0.09);
+        tl.to("#vr-shake", { x: 0, y: 0, duration: 0.06, ease: "none" }, IMPACT + 0.14);
+        tl.set("#vr-shake", { scale: 1 }, IMPACT + 0.2);
+        tl.to("#brillo", { opacity: 1, duration: 0.2, ease: "power1.out" }, IMPACT);
+        // telaraña: rayos desde el golpe hacia afuera, despues los anillos de adentro hacia afuera
+        tl.to(".rayo path", { attr: { "stroke-dashoffset": 0 }, duration: 0.4, ease: "power3.out", stagger: 0.012 }, IMPACT);
+        RINGS.forEach(function (rad, ri) {
+          tl.to(".anillo-" + ri, { attr: { opacity: 1 }, duration: 0.06, ease: "none", stagger: 0.008 }, IMPACT + 0.05 + ri * 0.07);
+        });
+        // bordes de los pedazos, desde el golpe hacia afuera
+        bordes.forEach(function (b) {
+          tl.to(b.el, { attr: { opacity: 1 }, duration: 0.08, ease: "none" }, EDGES + Math.min(0.5, (b.d / 1400) * 0.5));
+        });
+
+        // rotura: aparecen los pedazos (cuadro congelado con sus grietas), se van las grietas de la toma viva
+        tl.set("#pedazos", { opacity: 1 }, SHATTER);
+        tl.set("#grietas", { opacity: 0 }, SHATTER);
+        tl.set("#brillo", { opacity: 0 }, SHATTER);
+        tl.set("#toma-wrap", { scale: 1.15 }, SHATTER);
+        tl.to("#destello", { opacity: 1, scale: 1.4, duration: 0.06, ease: "power2.out" }, SHATTER);
+        tl.to("#destello", { opacity: 0, duration: 0.35, ease: "power1.in" }, SHATTER + 0.06);
+        tl.to(drv, { t: 8 - SHATTER, duration: 8 - SHATTER, ease: "none" }, SHATTER);
+        // la toma de abajo vuelve suave
+        tl.to("#toma-wrap", { scale: 1.05, duration: 3, ease: "power2.out" }, SHATTER + 0.1);
+
+        window.__timelines = window.__timelines || {};
+        window.__timelines["main"] = tl;
+      })();
+    </script>
+  </div>
+
+    </div>
+  </body>
+</html>

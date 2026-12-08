@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1920px; overflow: hidden; background: #141416; }
+      #root { position: relative; width: 100%; height: 100%; }
+    </style>
+  </head>
+  <body>
+<!--
+  Cubo: la toma se achica hasta ser la cara de adelante de un CUBO 3D (lados iguales), el cubo se inclina para que
+  se vean 2 caras de costado + la tapa, gira 3 veces 90 grados (cada cara es la misma toma en otro momento) y vuelve
+  a pantalla completa. Perspectiva marcada (950 px), sombra distinta en cada cara según hacia dónde mira,
+  bordes claros y sombra en el piso.
+  HECHO A MANO: en el catálogo de HyperFrames (heygen-com/hyperframes) no hay cubo 3D. El giro toma la receta de
+  yt-camera-move (heygen-com/hyperframes): rotationX / rotationY con GSAP y easing power2/power3.inOut.
+  Rehecho el 2026-12-08: el primero (escala 0,5, perspectiva 3200 px, caras de 1080x1920) parecía una tarjeta plana.
+  extra.sh arma assets/toma-larga.mp4 (toma de ida y vuelta, 16 s) para las caras que empiezan en otro segundo.
+  VARIABLES (formato HyperFrames, data-composition-variables del root):
+    caraX, caraY = centro de la cara (px); altoCara = del nacimiento del pelo al mentón (px).
+      Con eso se elige el cuadrado de la toma que va en cada cara: lado 3 altos de cara, empieza 1,2 altos arriba
+      del centro de la cara (cabeza y torso adentro).
+    lado = lado del cubo en pantalla (px).
+-->
+
+    <div id="root" data-composition-id="main" data-start="0" data-duration="8" data-width="1080" data-height="1920"
+      data-composition-variables='[
+        {"id":"caraX","type":"number","label":"Centro de la cara, horizontal (px): la nariz","default":530,"min":0,"max":1080,"step":1},
+        {"id":"caraY","type":"number","label":"Centro de la cara, vertical (px): entre los ojos y la boca","default":500,"min":0,"max":1920,"step":1},
+        {"id":"altoCara","type":"number","label":"Alto de la cara (px): del nacimiento del pelo al mentón","default":330,"min":120,"max":360,"step":1},
+        {"id":"lado","type":"number","label":"Lado del cubo en pantalla (px); 760 sirve para cualquier toma","default":760,"min":500,"max":820,"step":1}
+      ]'>
+<div id="cubo" data-layout-allow-occlusion>
+    <style>
+      #cubo {
+        position: absolute; inset: 0; overflow: hidden;
+        background-color: #141416;
+        background-image: radial-gradient(circle, rgba(253, 250, 241, 0.13) 1.2px, transparent 1.4px);
+        background-size: 20px 20px;
+      }
+      #cu-piso {
+        position: absolute; left: 0; top: 0; width: 1000px; height: 220px; border-radius: 50%;
+        background: radial-gradient(ellipse at center, rgba(0, 0, 0, 0.75) 0%, rgba(0, 0, 0, 0.35) 45%, transparent 72%);
+        opacity: 0;
+      }
+      #cu-escena { position: absolute; inset: 0; perspective: 950px; perspective-origin: 540px 900px; }
+      #cu-pos { position: absolute; left: 540px; top: 900px; width: 0; height: 0; transform-style: preserve-3d; transform: translateZ(-360px); }
+      #cu-tilt, #cu-rot { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-style: preserve-3d; }
+      .cu-cara {
+        position: absolute; left: -360px; top: -360px; width: 720px; height: 720px; overflow: hidden;
+        backface-visibility: hidden; -webkit-backface-visibility: hidden;
+        background: #141416;
+      }
+      .cu-vid { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; object-fit: cover; }
+      .cu-sombra { position: absolute; inset: 0; background: #0a0a0c; opacity: 0; }
+      .cu-borde { position: absolute; inset: 0; border: 5px solid rgba(253, 250, 241, 0.9); }
+      #cu-tapa {
+        background: linear-gradient(135deg, #ffb9cb 0%, #ff5299 100%);
+      }
+      #cu-tapa .cu-puntos {
+        position: absolute; inset: 0;
+        background-image: radial-gradient(circle, rgba(253, 250, 241, 0.55) 2.4px, transparent 2.8px);
+        background-size: 36px 36px;
+      }
+      #cu-full { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; transform-origin: 0 0; }
+      #cu-vfull { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; object-fit: cover; }
+    </style>
+
+    <div id="cu-piso"></div>
+    <div id="cu-escena">
+      <div id="cu-pos">
+        <div id="cu-tilt">
+          <div id="cu-rot">
+            <div class="cu-cara" id="cu-c0" data-layout-allow-overflow>
+              <video id="cu-v0" class="clip cu-vid" data-start="0" data-duration="8" data-track-index="1" muted playsinline src="assets/toma.mp4"></video>
+              <div class="cu-sombra" id="cu-s0"></div><div class="cu-borde"></div>
+            </div>
+            <div class="cu-cara" id="cu-c1" data-layout-allow-overflow>
+              <video id="cu-v1" class="clip cu-vid" data-start="0" data-duration="8" data-media-start="4" data-track-index="2" muted playsinline src="assets/toma-larga.mp4"></video>
+              <div class="cu-sombra" id="cu-s1"></div><div class="cu-borde"></div>
+            </div>
+            <div class="cu-cara" id="cu-c2" data-layout-allow-overflow>
+              <video id="cu-v2" class="clip cu-vid" data-start="0" data-duration="8" data-media-start="2" data-track-index="3" muted playsinline src="assets/toma-larga.mp4"></video>
+              <div class="cu-sombra" id="cu-s2"></div><div class="cu-borde"></div>
+            </div>
+            <div class="cu-cara" id="cu-c3" data-layout-allow-overflow>
+              <video id="cu-v3" class="clip cu-vid" data-start="0" data-duration="8" data-media-start="6" data-track-index="4" muted playsinline src="assets/toma-larga.mp4"></video>
+              <div class="cu-sombra" id="cu-s3"></div><div class="cu-borde"></div>
+            </div>
+            <div class="cu-cara" id="cu-tapa"><div class="cu-puntos"></div><div class="cu-borde"></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="cu-full" data-layout-allow-occlusion><video id="cu-vfull" class="clip" data-start="0" data-duration="8" data-track-index="5" muted playsinline src="assets/toma.mp4"></video></div>
+
+    <script>
+      (function () {
+        var HF = window.__hyperframes;
+        var V = (HF && HF.getVariables && HF.getVariables()) || {};
+        function num(id, d) { var n = parseFloat(V[id]); return isFinite(n) ? n : d; }
+        var CX = num("caraX", 530), CY = num("caraY", 500), A = num("altoCara", 330), S = num("lado", 760);
+        var H = S / 2, MX = 540, MY = 900; // centro del cubo en pantalla
+
+        // Cuadrado de la toma que va en cada cara: lado 3 altos de cara, desde 1,2 altos arriba del centro de la cara
+        var Q = Math.min(1080, 3 * A);
+        var QL = Math.max(0, Math.min(1080 - Q, CX - Q / 2));
+        var QT = Math.max(0, Math.min(1920 - Q, CY - 1.2 * A));
+        var K = S / Q;
+
+        // Medidas del cubo
+        document.getElementById("cu-escena").style.perspectiveOrigin = MX + "px " + MY + "px";
+        var pos = document.getElementById("cu-pos");
+        pos.style.left = MX + "px"; pos.style.top = MY + "px"; pos.style.transform = "translateZ(" + (-H) + "px)";
+        var giros = ["rotateY(0deg)", "rotateY(90deg)", "rotateY(180deg)", "rotateY(-90deg)"];
+        ["cu-c0", "cu-c1", "cu-c2", "cu-c3", "cu-tapa"].forEach(function (id, i) {
+          var el = document.getElementById(id);
+          el.style.left = (-H) + "px"; el.style.top = (-H) + "px"; el.style.width = S + "px"; el.style.height = S + "px";
+          el.style.transform = (i < 4 ? giros[i] : "rotateX(90deg)") + " translateZ(" + H + "px)";
+        });
+        document.querySelectorAll(".cu-vid").forEach(function (v) {
+          v.style.left = (-QL * K) + "px"; v.style.top = (-QT * K) + "px";
+          v.style.width = (1080 * K) + "px"; v.style.height = (1920 * K) + "px";
+        });
+        var piso = document.getElementById("cu-piso");
+        piso.style.left = (MX - 500) + "px"; piso.style.top = (MY + H * 0.95) + "px";
+
+        // La toma entera se achica hasta el cuadrado de la cara de adelante (mismo lugar, mismo tamaño)
+        var FULL_CUBO = { x: (MX - H) - QL * K, y: (MY - H) - QT * K, scale: K,
+          clipPath: "inset(" + QT + "px " + (1080 - QL - Q) + "px " + (1920 - QT - Q) + "px " + QL + "px)" };
+        var FULL_PANTALLA = { x: 0, y: 0, scale: 1, clipPath: "inset(0px 0px 0px 0px)" };
+
+        // Sombra de cada cara según hacia dónde mira (luz de adelante a la izquierda)
+        var LUZ = -40;
+        function sombra(theta, i) {
+          var phi = theta + 90 * i;
+          var c = Math.cos((phi - LUZ) * Math.PI / 180);
+          return Math.min(0.62, 0.06 + 0.56 * (1 - Math.max(0, c)));
+        }
+        var tl = gsap.timeline({ paused: true });
+        tl.set("#cu-full", FULL_PANTALLA, 0);
+        tl.set("#cu-tilt", { rotationX: 0, scale: 1 }, 0);
+        tl.set("#cu-rot", { rotationY: 0 }, 0);
+        tl.set(".cu-sombra", { opacity: 0 }, 0);
+
+        // 1) Se achica hasta ser la cara del cubo
+        tl.to("#cu-full", Object.assign({ duration: 0.8, ease: "power2.inOut" }, FULL_CUBO), 0.6);
+        tl.set("#cu-full", { opacity: 0 }, 1.4);
+        // 2) El cubo se inclina: se ven la tapa y dos caras
+        var estados = [[1.4, 0.8, -40, -22, 0.9, "power2.inOut"],
+                       [2.6, 0.8, -130, -22, 0.9, "power3.inOut"],
+                       [3.7, 0.8, -220, -22, 0.9, "power3.inOut"],
+                       [4.8, 0.8, -310, -22, 0.9, "power3.inOut"],
+                       [5.9, 0.8, -360, 0, 1, "power2.inOut"]];
+        estados.forEach(function (e, n) {
+          var t = e[0], d = e[1], th = e[2];
+          tl.to("#cu-rot", { rotationY: th, duration: d, ease: e[5] }, t);
+          if (n === 0 || n === estados.length - 1) tl.to("#cu-tilt", { rotationX: e[3], scale: e[4], duration: d, ease: e[5] }, t);
+          for (var i = 0; i < 4; i++) {
+            var o = n === estados.length - 1 ? 0 : sombra(th, i);
+            tl.to("#cu-s" + i, { opacity: o, duration: d, ease: e[5] }, t);
+          }
+        });
+        tl.fromTo("#cu-piso", { opacity: 0, scaleX: 0.6 }, { opacity: 1, scaleX: 1, duration: 0.8, ease: "power2.inOut" }, 1.4);
+        tl.to("#cu-piso", { opacity: 0, scaleX: 0.6, duration: 0.8, ease: "power2.inOut" }, 5.9);
+        // 3) Vuelve a pantalla completa
+        tl.set("#cu-full", { opacity: 1 }, 6.7);
+        tl.to("#cu-full", Object.assign({ duration: 0.8, ease: "power2.inOut" }, FULL_PANTALLA), 6.7);
+        tl.set({}, {}, 8);
+        window.__timelines = window.__timelines || {};
+        window.__timelines["main"] = tl;
+      })();
+    </script>
+  </div>
+
+    </div>
+  </body>
+</html>

@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1920px; overflow: hidden; background: #141416; }
+      #root { position: relative; width: 100%; height: 100%; }
+    </style>
+  </head>
+  <body>
+<!--
+  Rompe el marco (efecto 10): el video queda en un marco de foto (860x1100 px), el borde de arriba se rompe en
+  pedazos y la cabeza sale del marco (recorte de la persona por encima del borde).
+  ADAPTADO de vfx-shatter (heygen-com/hyperframes): el generador de semillas mulberry32, la particion en pedazos
+  por Voronoi (computeShardPolygons) y la fisica determinista de los pedazos (gravedad, giro, desvanecido),
+  simplificados a 2D con SVG en vez de three.js.
+  Recorte: assets/recorte.webm (npx hyperframes remove-background, modelo ya en cache).
+  VARIABLES (formato HyperFrames, data-composition-variables del root):
+    marcoX      = centro horizontal del marco (px) = CARA_X + 10
+    marcoArriba = borde de arriba del marco (px) = CARA_Y - 100 (cruza la frente/ojos: la cabeza queda arriba del borde al romperse)
+  El marco mide siempre 860 x 1100 px; se mantiene adentro del cuadro.
+-->
+
+    <div id="root" data-composition-id="main" data-start="0" data-duration="8" data-width="1080" data-height="1920"
+      data-composition-variables='[
+        {"id":"marcoX","type":"number","label":"Centro horizontal del marco (px) = centro de la cara X + 10","default":540,"min":430,"max":650,"step":1},
+        {"id":"marcoArriba","type":"number","label":"Borde de arriba del marco (px) = centro de la cara Y − 100","default":400,"min":120,"max":820,"step":1}
+      ]'>
+      <style>
+        #rm-root { position: absolute; inset: 0; overflow: hidden; background: #141416; }
+        #rm-dots { position: absolute; inset: 0; background-image: radial-gradient(rgba(255,255,255,0.13) 1.2px, transparent 1.3px); background-size: 20px 20px; }
+        #rm-stage { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; transform-origin: 540px 900px; }
+        .rm-layer { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; }
+        .rm-media { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; object-fit: cover; }
+        #rm-photo { will-change: clip-path; }
+        #rm-shadow { position: absolute; left: 110px; top: 400px; width: 860px; height: 1100px; box-shadow: 0 40px 90px rgba(0,0,0,0.6); opacity: 0; }
+        .rm-bar { position: absolute; background: linear-gradient(180deg, #fdfaf1, #f4f1ea); }
+        #rm-frame { opacity: 0; }
+        #rm-top-l, #rm-top-r { opacity: 0; }
+        #rm-cut { clip-path: inset(0px 0px 1488px 0px); opacity: 0; }
+        #rm-shards { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; overflow: visible; }
+        #rm-flash { position: absolute; left: 110px; top: 360px; width: 860px; height: 120px; background: radial-gradient(ellipse at 50% 50%, rgba(253,250,241,0.9), rgba(253,250,241,0) 70%); opacity: 0; }
+      </style>
+      <div id="rm-root">
+        <div id="rm-dots"></div>
+        <div id="rm-stage">
+          <div id="rm-shadow"></div>
+          <!-- La foto: el video entero, recortado a la ventana del marco -->
+          <div id="rm-photo" class="rm-layer">
+            <video id="rm-video" class="clip rm-media" src="assets/toma.mp4" muted playsinline data-start="0" data-duration="8" data-track-index="1"></video>
+          </div>
+          <!-- Marco claro (marfil) -->
+          <div id="rm-frame" class="rm-layer">
+            <div id="rm-left" class="rm-bar" style="left:110px;top:400px;width:32px;height:1100px"></div>
+            <div id="rm-right" class="rm-bar" style="left:938px;top:400px;width:32px;height:1100px"></div>
+            <div id="rm-bottom" class="rm-bar" style="left:110px;top:1468px;width:860px;height:32px"></div>
+            <div id="rm-top" class="rm-bar" style="left:110px;top:400px;width:860px;height:32px"></div>
+          </div>
+          <!-- Lo que queda del borde de arriba despues del golpe -->
+          <div id="rm-top-l" class="rm-bar" style="left:110px;top:400px;width:250px;height:32px;clip-path:polygon(0 0,100% 0,88% 40%,100% 62%,84% 100%,0 100%)"></div>
+          <div id="rm-top-r" class="rm-bar" style="left:730px;top:400px;width:240px;height:32px;clip-path:polygon(0 0,100% 0,100% 100%,14% 100%,0 70%,12% 38%)"></div>
+          <!-- La cabeza afuera del marco: recorte, visible solo por encima del borde -->
+          <div id="rm-cut" class="rm-layer">
+            <video id="rm-cut-video" class="clip rm-media" src="assets/recorte.webm" muted playsinline data-start="0" data-duration="8" data-track-index="2"></video>
+          </div>
+          <div id="rm-flash"></div>
+          <svg id="rm-shards" viewBox="0 0 1080 1920" data-layout-allow-overflow></svg>
+        </div>
+        <div id="rm-drv" class="clip" data-start="0" data-duration="8" data-track-index="0" style="position:absolute;width:1px;height:1px;opacity:0;pointer-events:none"></div>
+      </div>
+      <script>
+        (function () {
+          var HF = window.__hyperframes;
+          var V = (HF && HF.getVariables && HF.getVariables()) || {};
+          function num(id, d) { var n = parseFloat(V[id]); return isFinite(n) ? n : d; }
+          // Marco de 860 x 1100: L = borde izquierdo, T = borde de arriba (siempre adentro del cuadro)
+          var L = Math.round(Math.max(0, Math.min(1080 - 860, num("marcoX", 540) - 430)));
+          var T = Math.round(Math.max(0, Math.min(1920 - 1100, num("marcoArriba", 400))));
+          function pos(id, x, y) { var e = document.getElementById(id); e.style.left = x + "px"; e.style.top = y + "px"; }
+          pos("rm-shadow", L, T); pos("rm-left", L, T); pos("rm-right", L + 828, T); pos("rm-bottom", L, T + 1068);
+          pos("rm-top", L, T); pos("rm-top-l", L, T); pos("rm-top-r", L + 620, T); pos("rm-flash", L, T - 40);
+          document.getElementById("rm-cut").style.clipPath = "inset(0px 0px " + (1920 - T - 32) + "px 0px)";
+          document.getElementById("rm-stage").style.transformOrigin = (L + 430) + "px " + (T + 500) + "px";
+
+          var CRACK = 1.75; // momento del golpe (s)
+          var IMPACT = { x: L + 435, y: T + 16 };
+
+          // mulberry32 (de vfx-shatter)
+          function mulberry32(seed) {
+            return function () {
+              seed |= 0; seed = (seed + 0x6d2b79f5) | 0;
+              var t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+              t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+              return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+            };
+          }
+          var rng = mulberry32(42);
+
+          // Voronoi por semi-planos (de computeShardPolygons de vfx-shatter), en una caja
+          function shardsIn(box, n) {
+            var seeds = [];
+            for (var s = 0; s < n; s++) seeds.push({ x: box[0] + rng() * (box[2] - box[0]), y: box[1] + rng() * (box[3] - box[1]) });
+            var out = [], ANG = 24;
+            for (var i = 0; i < seeds.length; i++) {
+              var cx = seeds[i].x, cy = seeds[i].y, verts = [];
+              for (var a = 0; a < ANG; a++) {
+                var th = (a / ANG) * Math.PI * 2, dx = Math.cos(th), dy = Math.sin(th), minT = 1e9;
+                for (var j = 0; j < seeds.length; j++) {
+                  if (j === i) continue;
+                  var mx = (cx + seeds[j].x) / 2, my = (cy + seeds[j].y) / 2, nx = seeds[j].x - cx, ny = seeds[j].y - cy;
+                  var den = dx * nx + dy * ny; if (den <= 1e-4) continue;
+                  var t = ((mx - cx) * nx + (my - cy) * ny) / den; if (t > 1e-3 && t < minT) minT = t;
+                }
+                if (dx > 0) minT = Math.min(minT, (box[2] - cx) / dx);
+                if (dx < 0) minT = Math.min(minT, (box[0] - cx) / dx);
+                if (dy > 0) minT = Math.min(minT, (box[3] - cy) / dy);
+                if (dy < 0) minT = Math.min(minT, (box[1] - cy) / dy);
+                verts.push([cx + dx * minT, cy + dy * minT]);
+              }
+              var gx = 0, gy = 0; verts.forEach(function (v) { gx += v[0]; gy += v[1]; }); gx /= verts.length; gy /= verts.length;
+              out.push({ cx: gx, cy: gy, verts: verts });
+            }
+            return out;
+          }
+
+          // Pedazos del borde (marfil) y del vidrio de la foto (transparente con filo claro)
+          var wood = shardsIn([L + 242, T, L + 628, T + 32], 9);
+          var glass = shardsIn([L + 190, T - 40, L + 680, T + 160], 16);
+          var svg = document.getElementById("rm-shards"), NS = "http://www.w3.org/2000/svg";
+          var all = [];
+          function addShards(list, kind) {
+            list.forEach(function (sh) {
+              var p = document.createElementNS(NS, "polygon");
+              p.setAttribute("points", sh.verts.map(function (v) { return (v[0] - sh.cx).toFixed(1) + "," + (v[1] - sh.cy).toFixed(1); }).join(" "));
+              if (kind === "wood") { p.setAttribute("fill", "#fdfaf1"); p.setAttribute("stroke", "#d9d3c4"); p.setAttribute("stroke-width", "1.5"); }
+              else { p.setAttribute("fill", "rgba(253,250,241,0.16)"); p.setAttribute("stroke", "rgba(253,250,241,0.85)"); p.setAttribute("stroke-width", "2"); }
+              p.setAttribute("opacity", "0");
+              svg.appendChild(p);
+              var dx = sh.cx - IMPACT.x, dy = sh.cy - IMPACT.y, len = Math.sqrt(dx * dx + dy * dy) || 1;
+              var sp = 650 + rng() * 650;
+              all.push({ el: p, cx: sh.cx, cy: sh.cy,
+                vx: (dx / len) * sp + (rng() - 0.5) * 200,
+                vy: (dy / len) * sp * 0.6 - 520 - rng() * 380,
+                av: (rng() - 0.5) * 720 });
+            });
+          }
+          addShards(glass, "glass"); addShards(wood, "wood");
+
+          var G = 2400;
+          function drawShards(t) {
+            var lt = t - CRACK;
+            for (var i = 0; i < all.length; i++) {
+              var s = all[i];
+              if (lt <= 0) { s.el.setAttribute("opacity", "0"); continue; }
+              var x = s.cx + s.vx * lt, y = s.cy + s.vy * lt + 0.5 * G * lt * lt;
+              var op = Math.max(0, 1 - Math.max(0, lt - 0.9) / 0.8);
+              s.el.setAttribute("transform", "translate(" + x.toFixed(1) + "," + y.toFixed(1) + ") rotate(" + (s.av * lt).toFixed(1) + ")");
+              s.el.setAttribute("opacity", op.toFixed(3));
+            }
+          }
+
+          var tl = gsap.timeline({ paused: true });
+          // Repintado desde un setter (patron de gallery-tunnel): funciona tambien al buscar cuadros sueltos
+          var drv = { _t: 0 };
+          Object.defineProperty(drv, "t", { get: function () { return this._t; }, set: function (v) { this._t = v; drawShards(v); } });
+          tl.to(drv, { t: 8, duration: 8, ease: "none" }, 0);
+
+          // 0-0.6 s pantalla completa; 0.6-1.6 s el video se encoge a la ventana del marco
+          var win = "inset(" + (T + 32) + "px " + (1080 - L - 860 + 32) + "px " + (1920 - T - 1100 + 32) + "px " + (L + 32) + "px)";
+          tl.fromTo("#rm-photo", { clipPath: "inset(0px 0px 0px 0px)" }, { clipPath: win, duration: 1.0, ease: "power3.inOut" }, 0.6);
+          tl.fromTo("#rm-frame", { opacity: 0 }, { opacity: 1, duration: 0.35, ease: "power1.out" }, 1.2);
+          tl.fromTo("#rm-shadow", { opacity: 0 }, { opacity: 1, duration: 0.4 }, 1.2);
+          // Golpe: el borde del medio se rompe, la cabeza sale
+          tl.set("#rm-top", { opacity: 0 }, CRACK);
+          tl.set(["#rm-top-l", "#rm-top-r"], { opacity: 1 }, CRACK);
+          tl.set("#rm-cut", { opacity: 1 }, CRACK);
+          tl.fromTo("#rm-flash", { opacity: 0 }, { opacity: 1, duration: 0.06 }, CRACK);
+          tl.to("#rm-flash", { opacity: 0, duration: 0.3, ease: "power2.out" }, CRACK + 0.06);
+          // Sacudida chica del marco y acercamiento lento
+          tl.fromTo("#rm-stage", { x: 0, y: 0 }, { x: 10, y: -8, duration: 0.05, yoyo: true, repeat: 5, ease: "none" }, CRACK);
+          tl.fromTo("#rm-stage", { scale: 1 }, { scale: 1.06, duration: 6.2, ease: "sine.inOut" }, CRACK - 0.05);
+
+          drawShards(0);
+          window.__timelines = window.__timelines || {};
+          window.__timelines["main"] = tl;
+        })();
+      </script>
+    </div>
+  </body>
+</html>

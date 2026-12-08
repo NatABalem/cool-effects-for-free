@@ -1,0 +1,17 @@
+efectos-de-video
+Copyright 2026 Natalie Digital
+
+Este repo usa y adapta trabajo de terceros:
+
+- HyperFrames (https://github.com/heygen-com/hyperframes), Apache License 2.0.
+  Varias plantillas adaptan bloques de su registro (por ejemplo ai-chat-reveal y los modelos 3D
+  de vfx-iphone-device, de donde sale efectos/laptop/plantilla/assets/macbook.glb).
+  Las plantillas se renderizan con la CLI de HyperFrames.
+
+- GSAP (https://gsap.com) y three.js (https://threejs.org, MIT): se cargan desde jsdelivr al renderizar;
+  no se incluyen en este repo.
+
+- Letras, SIL Open Font License 1.1 (textos completos en licencias/):
+  - Bricolage Grotesque — licencias/OFL-BricolageGrotesque.txt
+  - Poppins — licencias/OFL-Poppins.txt
+  - Geist Mono — licencias/OFL-GeistMono.txt

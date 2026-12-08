@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1920px; overflow: hidden; background: #0d1117; }
+      #root { position: relative; width: 100%; height: 100%; }
+    </style>
+  </head>
+  <body>
+<!--
+  Vidrio líquido: una gota de vidrio cae, se aplasta y se estira hasta ser una barra de menú de vidrio
+  (con íconos) encima de la toma; una marca se desliza de ícono en ícono.
+  ADAPTADO de liquid-glass-widgets (heygen-com/hyperframes): el aspecto del vidrio (degradés, borde claro,
+  brillos internos y reflejo ::before de sus paneles .showcase-text / .pill-text). Mirado también
+  vfx-liquid-glass (heygen-com/hyperframes): usa three.js sobre un fondo propio, no sirve encima de la toma.
+  Cambiado: el vidrio es un backdrop-filter sobre la toma. Hecho a mano: la gota que cae y se estira, y los íconos.
+  VARIABLES (formato HyperFrames, data-composition-variables del root):
+    barraY = borde de arriba de la barra (px); tiene que quedar DEBAJO del mentón (la barra mide 150 px de alto).
+    caida  = cuánto cae la gota antes de ser barra (px); se achica para que la gota no empiece encima de la cara.
+-->
+
+    <div id="root" data-composition-id="main" data-start="0" data-duration="8" data-width="1080" data-height="1920"
+      data-composition-variables='[
+        {"id":"barraY","type":"number","label":"Barra, borde de arriba (px) = CARA_Y + ALTO_CARA × 2.212 (entre mentón + 60 y 1700)","default":1230,"min":100,"max":1700,"step":1},
+        {"id":"caida","type":"number","label":"Caída de la gota (px) = barraY − CARA_Y − ALTO_CARA × 0.33, máximo 620, mínimo 150","default":620,"min":150,"max":620,"step":1}
+      ]'>
+<div id="vidrio-liquido">
+    <style>
+      #vidrio-liquido { position: absolute; inset: 0; overflow: hidden; background: #0d1117; }
+      #vl-toma { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; object-fit: cover; }
+      #vl-capa { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; }
+      #vl-barra {
+        position: absolute; left: 160px; top: 1230px; width: 760px; height: 150px;
+        border-radius: 75px;
+        -webkit-backdrop-filter: blur(16px) saturate(1.7) brightness(1.08);
+        backdrop-filter: blur(16px) saturate(1.7) brightness(1.08);
+        background:
+          radial-gradient(circle at 18% 12%, rgba(255, 255, 255, 0.38), transparent 24%),
+          linear-gradient(135deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.07) 52%, rgba(255, 255, 255, 0.18));
+        border: 1.5px solid rgba(255, 255, 255, 0.5);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.6),
+          inset 0 -24px 48px rgba(255, 255, 255, 0.10),
+          0 24px 60px rgba(0, 0, 0, 0.28);
+        overflow: hidden;
+      }
+      #vl-barra::before {
+        content: ""; position: absolute; inset: 1px; border-radius: inherit; pointer-events: none;
+        background: linear-gradient(120deg, rgba(255, 255, 255, 0.44), transparent 28%, transparent 66%, rgba(255, 255, 255, 0.2));
+        opacity: 0.45; mix-blend-mode: screen;
+      }
+      #vl-marca {
+        position: absolute; top: 19px; left: 43px; width: 112px; height: 112px; border-radius: 56px;
+        background: rgba(253, 250, 241, 0.26);
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 6px 18px rgba(0, 0, 0, 0.12);
+      }
+      .vl-icono {
+        position: absolute; top: 45px; width: 60px; height: 60px; color: #FDFAF1;
+        filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.35));
+      }
+      .vl-icono svg { width: 60px; height: 60px; display: block; }
+      #vl-i1 { left: 69px; } #vl-i2 { left: 259px; } #vl-i3 { left: 449px; } #vl-i4 { left: 639px; }
+    </style>
+    <video id="vl-toma" class="clip" data-start="0" data-duration="8" data-track-index="1" muted playsinline src="assets/toma.mp4"></video>
+    <div id="vl-capa">
+      <div id="vl-barra">
+        <div id="vl-marca"></div>
+        <div class="vl-icono" id="vl-i1">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h5v-6h4v6h5V9.5"/></svg>
+        </div>
+        <div class="vl-icono" id="vl-i2">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>
+        </div>
+        <div class="vl-icono" id="vl-i3">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4.5v15l12-7.5z"/></svg>
+        </div>
+        <div class="vl-icono" id="vl-i4">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.2-4 4.4-6 8-6s6.8 2 8 6"/></svg>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        var HF = window.__hyperframes;
+        var V = (HF && HF.getVariables && HF.getVariables()) || {};
+        function num(id, d) { var n = parseFloat(V[id]); return isFinite(n) ? n : d; }
+        var BY = num("barraY", 1230), CAIDA = num("caida", 620);
+        document.getElementById("vl-barra").style.top = BY + "px";
+
+        var tl = gsap.timeline({ paused: true });
+        var GOTA = "inset(0px 305px 0px 305px round 75px)";
+        var BARRA = "inset(0px 0px 0px 0px round 75px)";
+        // 1) La gota de vidrio cae (estirada) y se aplasta al llegar
+        tl.fromTo("#vl-barra",
+          { clipPath: GOTA, y: -CAIDA, scaleY: 1.35, scaleX: 0.8, opacity: 0, transformOrigin: "50% 50%" },
+          { y: 0, opacity: 1, duration: 0.75, ease: "power2.in" }, 0.5);
+        tl.to("#vl-barra", { scaleY: 0.78, scaleX: 1.12, duration: 0.14, ease: "power1.out" }, 1.25);
+        tl.to("#vl-barra", { scaleY: 1, scaleX: 1, duration: 0.6, ease: "elastic.out(1, 0.45)" }, 1.39);
+        // 2) Se estira hacia los costados hasta ser la barra de menú
+        tl.to("#vl-barra", { clipPath: BARRA, duration: 1.0, ease: "elastic.out(1, 0.6)" }, 1.55);
+        // 3) Entran los íconos
+        tl.fromTo(".vl-icono", { opacity: 0, scale: 0.4 }, { opacity: 1, scale: 1, duration: 0.45, ease: "back.out(2)", stagger: 0.09 }, 2.15);
+        tl.fromTo("#vl-marca", { opacity: 0, scale: 0.5 }, { opacity: 1, scale: 1, duration: 0.4, ease: "back.out(2)" }, 2.5);
+        tl.fromTo("#vl-i1", { color: "#FDFAF1" }, { color: "#ffb9cb", duration: 0.25 }, 2.6);
+        // 4) La marca se desliza de ícono en ícono (como un menú en uso)
+        var pasos = [[3.5, 190, "#vl-i1", "#vl-i2"], [4.7, 380, "#vl-i2", "#vl-i3"], [5.9, 570, "#vl-i3", "#vl-i4"]];
+        pasos.forEach(function (p) {
+          tl.to("#vl-marca", { x: p[1], duration: 0.55, ease: "back.inOut(1.4)" }, p[0]);
+          tl.to("#vl-marca", { scaleX: 1.25, duration: 0.25, ease: "power2.out", yoyo: true, repeat: 1 }, p[0]);
+          tl.to(p[2], { color: "#FDFAF1", duration: 0.2 }, p[0] + 0.1);
+          tl.to(p[3], { color: "#ffb9cb", duration: 0.2 }, p[0] + 0.35);
+        });
+        tl.set({}, {}, 8);
+        window.__timelines = window.__timelines || {};
+        window.__timelines["main"] = tl;
+      })();
+    </script>
+  </div>
+
+    </div>
+  </body>
+</html>

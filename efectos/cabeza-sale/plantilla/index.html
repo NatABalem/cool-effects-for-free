@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      @font-face { font-family: "Bricolage Grotesque"; src: url("assets/fonts/BricolageGrotesque-latin.woff2") format("woff2"); font-weight: 200 800; }
+      @font-face { font-family: "Bricolage Grotesque"; src: url("assets/fonts/BricolageGrotesque-latin-ext.woff2") format("woff2"); font-weight: 200 800; unicode-range: U+0100-024F, U+1E00-1EFF; }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1920px; overflow: hidden; background: #0d1117; }
+      #root { position: relative; width: 100%; height: 100%; }
+    </style>
+  </head>
+  <body>
+<!--
+  Cabeza que sale (efecto 20 de la idea 038): el video entra en un panel con borde rosado; con un golpe la persona
+  sube y la CABEZA sale por arriba del borde del panel (se ve el recorte solo por encima del borde). Cintas menta y
+  una etiqueta rosada que cuelga abajo.
+  ADAPTADO de freeze-frame-dressing (heygen-com/hyperframes): destello en el golpe y dos cintas adhesivas que entran
+  con escala 1.18 -> 1. HECHO A MANO: el panel con el video y la cabeza que sale por arriba.
+  Recorte: sí (assets/recorte.webm, npx hyperframes remove-background, modelo ya en caché).
+  VARIABLES (formato HyperFrames, data-composition-variables del root):
+    etiqueta = texto de la etiqueta en MAYÚSCULAS (si es largo, la etiqueta se ensancha sola);
+    panelX = centro horizontal del panel (px) = CABEZA_X + 13;
+    panelY = borde de ARRIBA del panel (px) = MENTON + 100 (con el salto de +50 px, el mentón queda 50 px arriba del borde).
+  El panel mide siempre 860 × 580.
+-->
+
+    <div id="root" data-composition-id="main" data-start="0" data-duration="8" data-width="1080" data-height="1920"
+      data-composition-variables='[
+        {"id":"etiqueta","type":"string","label":"Texto de la etiqueta (MAYÚSCULAS)","default":"EMPEZÁ ACÁ"},
+        {"id":"panelX","type":"number","label":"Centro del panel, horizontal (px) = CABEZA_X + 13","default":540,"min":430,"max":650,"step":1},
+        {"id":"panelY","type":"number","label":"Borde de arriba del panel (px) = MENTON + 100","default":710,"min":300,"max":1250,"step":1}
+      ]'>
+<div id="cabeza-sale">
+    <style>
+          #cabeza-sale {
+            position: absolute;
+            inset: 0;
+            overflow: hidden;
+            background: linear-gradient(180deg, #f8fadb, #fff3d8);
+          }
+          /* panel: x 110..970, y 710..1290 */
+          #e20-panel-box { position: absolute; left: 110px; top: 710px; width: 860px; height: 580px; z-index: 2; }
+          #e20-panel {
+            position: absolute;
+            inset: 0;
+            overflow: hidden;
+            border-radius: 28px;
+            background: #0d1117;
+            box-shadow: 0 30px 70px rgba(13, 17, 23, 0.22);
+          }
+          #e20-panel-border {
+            position: absolute;
+            inset: 0;
+            border-radius: 28px;
+            border: 8px solid #ff5299;
+            z-index: 3;
+            pointer-events: none;
+          }
+          /* capa interior en coordenadas de pantalla */
+          #e20-in { position: absolute; left: -110px; top: -710px; width: 1080px; height: 1920px; will-change: transform; }
+          #e20-in video, #e20-out video { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; object-fit: cover; }
+          /* recorte: solo se ve por encima del borde superior del panel (y < 710) */
+          #e20-out-clip { position: absolute; inset: 0; z-index: 4; clip-path: inset(0 0 1210px 0); }
+          #e20-out { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; will-change: transform; }
+          /* etiqueta colgada del borde de abajo del panel */
+          #e20-tab-clip { position: absolute; left: 540px; top: 1286px; height: 110px; overflow: hidden; z-index: 1; transform: translateX(-50%); }
+          #e20-tab {
+            position: relative;
+            min-width: 400px;
+            height: 104px;
+            padding: 6px 45px 0;
+            white-space: nowrap;
+            border-radius: 0 0 26px 26px;
+            background: #ff5299;
+            color: #0d1117;
+            font-family: "Bricolage Grotesque", sans-serif;
+            font-weight: 800;
+            font-size: 46px;
+            display: grid;
+            place-items: center;
+          }
+          /* cintas (de freeze-frame-dressing .hf-freeze-tape) */
+          .e20-tape {
+            position: absolute;
+            width: 170px;
+            height: 46px;
+            background: #33efe0;
+            box-shadow: 0 4px 10px rgba(13, 17, 23, 0.18);
+            z-index: 5;
+            opacity: 0;
+          }
+          #e20-tape-a { left: 60px; top: 690px; }
+          #e20-tape-b { left: 850px; top: 1260px; }
+          #e20-flash { position: absolute; inset: 0; background: #fdfaf1; opacity: 0; z-index: 6; pointer-events: none; }
+        </style>
+
+        <div id="e20-tab-clip" data-layout-allow-occlusion data-layout-allow-overflow><div id="e20-tab" data-layout-allow-occlusion>EMPEZÁ ACÁ</div></div>
+
+        <div id="e20-panel-box">
+          <div id="e20-panel">
+            <div id="e20-in">
+              <video id="e20-video" class="clip" src="assets/toma.mp4" muted playsinline data-start="0" data-duration="8" data-media-start="0" data-track-index="0"></video>
+            </div>
+          </div>
+          <div id="e20-panel-border"></div>
+        </div>
+
+        <div id="e20-out-clip" data-layout-allow-overlap>
+          <div id="e20-out">
+            <video id="e20-cut" class="clip" src="assets/recorte.webm" muted playsinline data-start="0" data-duration="8" data-media-start="0" data-track-index="2"></video>
+          </div>
+        </div>
+
+        <div class="e20-tape" id="e20-tape-a"></div>
+        <div class="e20-tape" id="e20-tape-b"></div>
+        <div id="e20-flash"></div>
+
+    <script>
+      (function () {
+        "use strict";
+        var HF = window.__hyperframes;
+        var V = (HF && HF.getVariables && HF.getVariables()) || {};
+        function num(id, d) { var n = parseFloat(V[id]); return isFinite(n) ? n : d; }
+        var PX = num("panelX", 540), PY = num("panelY", 710);
+        document.getElementById("e20-tab").textContent = String(V.etiqueta || "EMPEZÁ ACÁ").toUpperCase();
+        var box = document.getElementById("e20-panel-box"); box.style.left = (PX - 430) + "px"; box.style.top = PY + "px";
+        var inn = document.getElementById("e20-in"); inn.style.left = (430 - PX) + "px"; inn.style.top = (-PY) + "px";
+        // recorte: solo se ve por encima del borde superior del panel
+        document.getElementById("e20-out-clip").style.clipPath = "inset(0 0 " + (1920 - PY) + "px 0)";
+        var tc = document.getElementById("e20-tab-clip"); tc.style.left = PX + "px"; tc.style.top = (PY + 576) + "px";
+        var ta = document.getElementById("e20-tape-a"); ta.style.left = (PX - 480) + "px"; ta.style.top = (PY - 20) + "px";
+        var tb = document.getElementById("e20-tape-b"); tb.style.left = (PX + 310) + "px"; tb.style.top = (PY + 550) + "px";
+
+        var tl = gsap.timeline({ paused: true });
+        var POP = 0.8; // golpe ("hit" de freeze-frame-dressing)
+        gsap.set("#e20-tape-a", { rotation: -8 });
+        gsap.set("#e20-tape-b", { rotation: 7 });
+        // la persona empieza bajada 500 px y salta hasta +50 px: la cabeza sale por arriba del panel
+        tl.fromTo(["#e20-in", "#e20-out"], { y: 500 }, { y: 50, duration: 0.75, ease: "back.out(1.6)" }, POP);
+        // destello de freeze-frame-dressing
+        tl.to("#e20-flash", { opacity: 0.6, duration: 0.06, ease: "power2.out" }, POP + 0.15);
+        tl.to("#e20-flash", { opacity: 0, duration: 0.24, ease: "power2.in" }, POP + 0.21);
+        // cintas: escala 1.18 -> 1, como en el original
+        tl.fromTo("#e20-tape-a", { opacity: 0, scale: 1.18 }, { opacity: 1, scale: 1, duration: 0.24, ease: "power2.out" }, POP + 0.45);
+        tl.fromTo("#e20-tape-b", { opacity: 0, scale: 1.18 }, { opacity: 1, scale: 1, duration: 0.24, ease: "power2.out" }, POP + 0.57);
+        // etiqueta baja desde atrás del panel
+        tl.fromTo("#e20-tab", { y: -110 }, { y: 0, duration: 0.5, ease: "back.out(1.4)" }, POP + 0.8);
+        // respiración leve hasta el final
+        tl.to(["#e20-in", "#e20-out"], { y: 35, duration: 2.6, ease: "sine.inOut" }, 2.6);
+        tl.to(["#e20-in", "#e20-out"], { y: 50, duration: 2.6, ease: "sine.inOut" }, 5.2);
+        tl.set({}, {}, 8);
+        window.__timelines = window.__timelines || {};
+        window.__timelines["main"] = tl;
+      })();
+    </script>
+  </div>
+
+    </div>
+  </body>
+</html>

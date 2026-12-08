@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1920px; overflow: hidden; background: #0d1117; }
+      #root { position: relative; width: 100%; height: 100%; }
+    </style>
+  </head>
+  <body>
+<!--
+  Portal: anillos de luz se abren alrededor de la persona, la camara los atraviesa y del otro lado el portal vuelve a
+  armarse mas chico alrededor de la cara y queda girando suave hasta el final (ocupa los 8 s).
+  VARIABLES (formato HyperFrames, data-composition-variables en index.html): caraX, caraY = centro de la cara en px;
+  escala = tamaño de los anillos (1 = anillo grande de 960 px). Se pasan con: hyperframes render --variables '{"caraX":530,...}'
+  HECHO A MANO con GSAP + SVG, tomando de vfx-portal (heygen-com/hyperframes) la receta: anillo con brillo que cambia
+  entre dos colores, fase de apertura, empuje de camara a traves del portal y destello al pasar.
+  vfx-portal no se pudo montar tal cual: captura paneles HTML con drawElementImage (funcion experimental de Chrome,
+  chrome://flags/#canvas-draw-element) y no trabaja sobre video. wireframe-portal-title es un titulo 3D en three.js
+  sin video adentro; no se uso.
+  Colores del brillo: rosado claro #ffb9cb y menta #33efe0 (en lugar del violeta/azul del original).
+-->
+
+    <div id="root" data-composition-id="main" data-start="0" data-duration="8" data-width="1080" data-height="1920"
+      data-composition-variables='[
+        {"id":"caraX","type":"number","label":"Centro de la cara, horizontal (px)","default":530,"min":0,"max":1080,"step":1},
+        {"id":"caraY","type":"number","label":"Centro de la cara, vertical (px)","default":500,"min":0,"max":1920,"step":1},
+        {"id":"escala","type":"number","label":"Tamaño de los anillos (1 = 960 px de diámetro)","default":1,"min":0.4,"max":2,"step":0.01}
+      ]'>
+<div id="portal">
+    <style>
+      #portal { position:absolute; inset:0; overflow:hidden; background:#0d1117; }
+      #po-cam { position:absolute; inset:0; transform-origin:530px 500px; }
+      .po-media { position:absolute; left:0; top:0; width:1080px; height:1920px; object-fit:cover; }
+      #po-dim { position:absolute; inset:0; background: radial-gradient(circle at 530px 500px, transparent 0%, transparent 30%, rgba(6,8,12,0.45) 75%); opacity:0; }
+      .po-ring { position:absolute; left:10px; top:-20px; width:1040px; height:1040px; transform-origin:520px 520px; opacity:0; }
+      .po-ring svg { position:absolute; left:0; top:0; overflow:visible; }
+      
+      #po-flash { position:absolute; inset:0; background: radial-gradient(circle at 530px 500px, rgba(253,250,241,0.85) 0%, rgba(51,239,224,0.35) 35%, transparent 70%); opacity:0; }
+    </style>
+    <svg width="0" height="0" style="position:absolute"><defs><filter id="po-blur" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="10"/></filter></defs></svg>
+    <div id="po-cam">
+      <video id="po-vid" class="clip po-media" src="assets/toma.mp4" muted playsinline data-start="0" data-duration="8" data-track-index="1"></video>
+    </div>
+    <div id="po-dim"></div>
+      <div class="po-ring" id="po-r0">
+        <svg width="1040" height="1040" viewBox="0 0 1040 1040">
+          <circle cx="520" cy="520" r="480" fill="none" stroke="#ffb9cb" stroke-width="22" opacity="0.45" filter="url(#po-blur)"/>
+          <circle cx="520" cy="520" r="480" fill="none" stroke="#ffb9cb" stroke-width="6"/>
+          <g class="po-dash" id="po-d0"><circle cx="520" cy="520" r="462" fill="none" stroke="#fdfaf1" stroke-width="3" stroke-dasharray="14 26" opacity="0.85"/></g>
+        </svg>
+      </div>
+      <div class="po-ring" id="po-r1">
+        <svg width="1040" height="1040" viewBox="0 0 1040 1040">
+          <circle cx="520" cy="520" r="480" fill="none" stroke="#33efe0" stroke-width="22" opacity="0.45" filter="url(#po-blur)"/>
+          <circle cx="520" cy="520" r="480" fill="none" stroke="#33efe0" stroke-width="6"/>
+          <g class="po-dash" id="po-d1"><circle cx="520" cy="520" r="462" fill="none" stroke="#fdfaf1" stroke-width="3" stroke-dasharray="20 30" opacity="0.85"/></g>
+        </svg>
+      </div>
+      <div class="po-ring" id="po-r2">
+        <svg width="1040" height="1040" viewBox="0 0 1040 1040">
+          <circle cx="520" cy="520" r="480" fill="none" stroke="#ffb9cb" stroke-width="22" opacity="0.45" filter="url(#po-blur)"/>
+          <circle cx="520" cy="520" r="480" fill="none" stroke="#ffb9cb" stroke-width="6"/>
+          <g class="po-dash" id="po-d2"><circle cx="520" cy="520" r="462" fill="none" stroke="#fdfaf1" stroke-width="3" stroke-dasharray="26 34" opacity="0.85"/></g>
+        </svg>
+      </div>
+      <div class="po-ring" id="po-r3">
+        <svg width="1040" height="1040" viewBox="0 0 1040 1040">
+          <circle cx="520" cy="520" r="480" fill="none" stroke="#33efe0" stroke-width="22" opacity="0.45" filter="url(#po-blur)"/>
+          <circle cx="520" cy="520" r="480" fill="none" stroke="#33efe0" stroke-width="6"/>
+          <g class="po-dash" id="po-d3"><circle cx="520" cy="520" r="462" fill="none" stroke="#fdfaf1" stroke-width="3" stroke-dasharray="32 38" opacity="0.85"/></g>
+        </svg>
+      </div>
+      <div class="po-ring" id="po-r4">
+        <svg width="1040" height="1040" viewBox="0 0 1040 1040">
+          <circle cx="520" cy="520" r="480" fill="none" stroke="#ffb9cb" stroke-width="22" opacity="0.45" filter="url(#po-blur)"/>
+          <circle cx="520" cy="520" r="480" fill="none" stroke="#ffb9cb" stroke-width="6"/>
+          <g class="po-dash" id="po-d4"><circle cx="520" cy="520" r="462" fill="none" stroke="#fdfaf1" stroke-width="3" stroke-dasharray="38 42" opacity="0.85"/></g>
+        </svg>
+      </div>
+    <div id="po-flash"></div>
+    <script>
+      (function () {
+        window.__timelines = window.__timelines || {};
+        var tl = gsap.timeline({ paused: true });
+        var N = 5;
+        // profundidad: cada anillo mas lejos = mas chico
+        var HF = window.__hyperframes;
+        var V = (HF && HF.getVariables && HF.getVariables()) || {};
+        function num(id, d) { var n = parseFloat(V[id]); return isFinite(n) ? n : d; }
+        var CX = num("caraX", 530), CY = num("caraY", 500), K = num("escala", 1);
+        document.getElementById("po-cam").style.transformOrigin = CX + "px " + CY + "px";
+        document.getElementById("po-dim").style.background = "radial-gradient(circle at " + CX + "px " + CY + "px, transparent 0%, transparent 30%, rgba(6,8,12,0.45) 75%)";
+        document.getElementById("po-flash").style.background = "radial-gradient(circle at " + CX + "px " + CY + "px, rgba(253,250,241,0.85) 0%, rgba(51,239,224,0.35) 35%, transparent 70%)";
+        for (var r = 0; r < 5; r++) { var ring = document.getElementById("po-r" + r); ring.style.left = (CX - 520) + "px"; ring.style.top = (CY - 520) + "px"; }
+        function depthScale(i) { return K / (1 + 0.3 * i); }
+        // Fase 1: se abren los anillos (como portalRadius 0 -> abierto en vfx-portal)
+        tl.fromTo("#po-dim", { opacity: 0 }, { opacity: 1, duration: 0.8, ease: "power2.out" }, 0.3);
+        for (var i = 0; i < N; i++) {
+          tl.fromTo("#po-r" + i, { scale: 0.05, opacity: 0, rotation: -40 }, { scale: depthScale(i), opacity: 1 - i * 0.12, rotation: 0, duration: 1.1, ease: "back.out(1.4)" }, 0.4 + i * 0.16);
+          // energia girando en cada anillo (sentidos alternados)
+          tl.fromTo("#po-d" + i, { rotation: 0, svgOrigin: "520 520" }, { svgOrigin: "520 520", rotation: (i % 2 ? -1 : 1) * (200 + i * 40), duration: 8, ease: "none" }, 0);
+          // respiracion
+          tl.to("#po-r" + i, { scale: depthScale(i) * 1.05, duration: 0.9, ease: "sine.inOut", yoyo: true, repeat: 1 }, 1.8 + i * 0.12);
+        }
+        // Fase 2: la camara atraviesa los anillos, uno detras de otro
+        tl.fromTo("#po-cam", { scale: 1 }, { scale: 1.3, duration: 2.4, ease: "power2.inOut" }, 3.9);
+        for (var j = 0; j < N; j++) {
+          tl.to("#po-r" + j, { scale: 4.2 * K, opacity: 0, duration: 1.0, ease: "power2.in" }, 4.1 + j * 0.32);
+        }
+        tl.fromTo("#po-flash", { opacity: 0 }, { opacity: 0.9, duration: 0.25, ease: "power2.in" }, 5.55);
+        tl.to("#po-flash", { opacity: 0, duration: 0.7, ease: "power2.out" }, 5.8);
+        tl.to("#po-dim", { opacity: 0, duration: 0.8, ease: "power2.out" }, 5.6);
+        // Fase 3: asienta del otro lado y el portal vuelve a armarse, mas chico, alrededor de la cara (la camara quedo
+        // en 1.15, asi que los anillos se agrandan igual: el mas chico sigue sin cruzar la cara) y queda girando suave hasta el final
+        tl.to("#po-cam", { scale: 1.15, duration: 1.6, ease: "power2.out" }, 6.3);
+        var BACK = 3;   // vuelven 3 anillos
+        for (var b = 0; b < BACK; b++) {
+          tl.fromTo("#po-r" + b, { scale: 0.05, opacity: 0, rotation: 60 },
+            { scale: 1.15 * K / (1 + 0.3 * (b + 2)), opacity: 0.85 - b * 0.15, rotation: 0, duration: 1.0, ease: "back.out(1.3)", immediateRender: false }, 6.0 + b * 0.14);
+          tl.to("#po-r" + b, { rotation: (b % 2 ? -1 : 1) * 25, duration: 1.0, ease: "sine.inOut" }, 7.0 + b * 0.14);
+        }
+        tl.fromTo("#po-dim", { opacity: 0 }, { opacity: 0.6, duration: 0.8, ease: "power2.out", immediateRender: false }, 6.4);
+        window.__timelines["main"] = tl;
+      })();
+    </script>
+  </div>
+
+    </div>
+  </body>
+</html>

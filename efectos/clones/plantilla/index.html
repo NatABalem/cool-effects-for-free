@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1920px; overflow: hidden; background: #0d1117; }
+      #root { position: relative; width: 100%; height: 100%; }
+    </style>
+  </head>
+  <body>
+<!--
+  Clones: salen 4 copias recortadas de la persona desde atrás de ella (2 a cada lado, más chicas y escalonadas),
+  cada una en otro momento de la toma; la persona recortada queda siempre delante.
+  HECHO A MANO: en el catálogo de HyperFrames (heygen-com/hyperframes) no hay efecto de clones.
+  Recorte: npx hyperframes remove-background (modelo u2net_human_seg ya en caché, sin descargas).
+  extra.sh arma assets/recorte-largo.webm (recorte ida y vuelta, 16 s, 720x1280) para que las copias
+  puedan empezar en otro segundo sin quedarse sin video.
+  VARIABLES (formato HyperFrames, data-composition-variables del root):
+    caraX, caraY = centro de la cara (px); altoCara = del nacimiento del pelo al mentón (px).
+    Con eso se calcula dónde caen las copias (a 1 y 1,42 altos de cara a cada lado) y dónde se desvanece
+    su cuerpo (entre 1,51 y 2,32 altos de cara por debajo del centro de la cara).
+-->
+
+    <div id="root" data-composition-id="main" data-start="0" data-duration="8" data-width="1080" data-height="1920"
+      data-composition-variables='[
+        {"id":"caraX","type":"number","label":"Centro de la cara, horizontal (px): la nariz","default":530,"min":0,"max":1080,"step":1},
+        {"id":"caraY","type":"number","label":"Centro de la cara, vertical (px): entre los ojos y la boca","default":500,"min":0,"max":1920,"step":1},
+        {"id":"altoCara","type":"number","label":"Alto de la cara (px): del nacimiento del pelo al mentón","default":330,"min":120,"max":700,"step":1}
+      ]'>
+<div id="clones">
+    <style>
+      #clones { position: absolute; inset: 0; overflow: hidden; background: #0d1117; }
+      .cl-full { position: absolute; left: 0; top: 0; width: 1080px; height: 1920px; object-fit: cover; }
+      .cl-copia {
+        position: absolute; left: 0; top: 0; width: 1080px; height: 1920px;
+        -webkit-mask-image: linear-gradient(to bottom, #000 52%, transparent 66%);
+        mask-image: linear-gradient(to bottom, #000 52%, transparent 66%);
+      }
+      #cl-c1, #cl-c4 { z-index: 2; }
+      #cl-c2, #cl-c3 { z-index: 3; }
+      #cl-frente { z-index: 5; }
+    </style>
+    <video id="cl-fondo" class="clip cl-full" data-start="0" data-duration="8" data-track-index="1" muted playsinline src="assets/toma.mp4" style="z-index:1"></video>
+    <div class="cl-copia" id="cl-c1" data-layout-allow-overflow><video id="cl-v1" class="clip cl-full" data-start="0" data-duration="8" data-media-start="6" data-track-index="2" muted playsinline src="assets/recorte-largo.webm"></video></div>
+    <div class="cl-copia" id="cl-c2" data-layout-allow-overflow><video id="cl-v2" class="clip cl-full" data-start="0" data-duration="8" data-media-start="2" data-track-index="3" muted playsinline src="assets/recorte-largo.webm"></video></div>
+    <div class="cl-copia" id="cl-c3" data-layout-allow-overflow><video id="cl-v3" class="clip cl-full" data-start="0" data-duration="8" data-media-start="4" data-track-index="4" muted playsinline src="assets/recorte-largo.webm"></video></div>
+    <div class="cl-copia" id="cl-c4" data-layout-allow-overflow><video id="cl-v4" class="clip cl-full" data-start="0" data-duration="8" data-media-start="8" data-track-index="5" muted playsinline src="assets/recorte-largo.webm"></video></div>
+    <video id="cl-frente" class="clip cl-full" data-start="0" data-duration="8" data-track-index="6" muted playsinline src="assets/recorte.webm"></video>
+
+    <script>
+      (function () {
+        var HF = window.__hyperframes;
+        var V = (HF && HF.getVariables && HF.getVariables()) || {};
+        function num(id, d) { var n = parseFloat(V[id]); return isFinite(n) ? n : d; }
+        var CX = num("caraX", 530), CY = num("caraY", 500), A = num("altoCara", 330);
+
+        // Cuerpo de las copias: se desvanece entre 1,51 y 2,32 altos de cara debajo del centro de la cara
+        // (con la toma original: 998 px y 1267 px = 52 % y 66 % del cuadro).
+        var m1 = Math.round(CY + 1.5103 * A), m2 = Math.round(CY + 2.3248 * A);
+        var MASK = "linear-gradient(to bottom, #000 " + m1 + "px, transparent " + m2 + "px)";
+        document.querySelectorAll(".cl-copia").forEach(function (el) { el.style.webkitMaskImage = MASK; el.style.maskImage = MASK; });
+
+        var tl = gsap.timeline({ paused: true });
+        // [id, lado (altos de cara), alto (altos de cara), escala, momento de salida]
+        // Calibrado con la toma original (copias corridas ±330 y ±470 px): ~1 y ~1,42 altos de cara; 0,12 y 0,18 altos = 40 y 60 px.
+        var copias = [
+          ["#cl-c2", -0.9885, 0.1212, 0.62, 0.5],
+          ["#cl-c3", 1.0115, 0.1212, 0.62, 1.0],
+          ["#cl-c1", -1.4091, 0.1818, 0.5, 1.5],
+          ["#cl-c4", 1.4394, 0.1818, 0.5, 2.0],
+        ];
+        copias.forEach(function (c) {
+          var s = c[3];
+          // la copia se achica desde arriba al centro (540, 0): así queda su cara antes de moverla
+          var caraCopiaX = 540 + (CX - 540) * s, caraCopiaY = CY * s;
+          var x = CX + c[1] * A - caraCopiaX;
+          var y = CY + c[2] * A - caraCopiaY;
+          var x0 = (CX - 530) * (1 - s); // sale desde atrás de la persona (0 con la toma original)
+          tl.fromTo(c[0],
+            { x: x0, y: y + 40, scale: s * 0.9, opacity: 0, transformOrigin: "50% 0%" },
+            { x: x, y: y, scale: s, opacity: 1, duration: 0.9, ease: "power3.out" }, c[4]);
+        });
+        tl.set({}, {}, 8);
+        window.__timelines = window.__timelines || {};
+        window.__timelines["main"] = tl;
+      })();
+    </script>
+  </div>
+
+    </div>
+  </body>
+</html>

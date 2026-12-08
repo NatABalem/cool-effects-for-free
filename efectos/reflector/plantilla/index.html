@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1920px; overflow: hidden; background: #0d1117; }
+      #root { position: relative; width: 100%; height: 100%; overflow: hidden; background: #0d1117; }
+    </style>
+  </head>
+  <body>
+<!--
+  Reflector: todo queda a oscuras y un círculo de luz de teatro busca y encuentra la cara.
+  ADAPTADO de yt-feather-highlight + vignette (heygen-com/hyperframes).
+  De yt-feather-highlight: la capa oscura con un hueco circular hecho con mask-image y variables CSS
+  (--yt-hl-x/y/rx/ry/dim) que GSAP anima, y sus ayudantes. De vignette: el oscurecimiento radial de los bordes.
+  Cambios: borde del círculo más duro (luz de teatro), oscuridad casi total, aro de luz tenue.
+  Tiempos: 0-0.7 normal | 0.7-1.3 se apaga | 1.5 aparece el círculo lejos y busca | ~4.0 llega a la cara y se queda.
+  VARIABLES (formato HyperFrames, data-composition-variables del root):
+    luzX, luzY = dónde encuentra la cara el círculo (px): un poco arriba del centro de la cara, para que entre el pelo.
+    radio = radio del círculo (px) al llegar; después se abre un 13 % (300 → 340 en la toma original).
+-->
+
+    <div id="root" data-composition-id="main" data-start="0" data-duration="8" data-width="1080" data-height="1920"
+      data-composition-variables='[
+        {"id":"luzX","type":"number","label":"Donde encuentra la cara, horizontal (px) = centro de la cara X − 20","default":510,"min":0,"max":1080,"step":1},
+        {"id":"luzY","type":"number","label":"Donde encuentra la cara, vertical (px) = centro de la cara Y − 60","default":440,"min":0,"max":1920,"step":1},
+        {"id":"radio","type":"number","label":"Radio del círculo de luz (px) = alto de la cara × 0.91","default":300,"min":120,"max":700,"step":1}
+      ]'>
+<div id="reflector">
+    <style>
+      #reflector { position: absolute; inset: 0; width: 1080px; height: 1920px; overflow: hidden; background: #0d1117; }
+      #toma { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+      /* ---- yt-feather-highlight (adaptado) ---- */
+      .yt-hl {
+        --yt-hl-x: 50%;
+        --yt-hl-y: 50%;
+        --yt-hl-rx: 300px;
+        --yt-hl-ry: 300px;
+        --yt-hl-dim: 0;
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        background: rgba(7, 8, 10, var(--yt-hl-dim));
+        -webkit-mask-image: radial-gradient(
+          ellipse var(--yt-hl-rx) var(--yt-hl-ry) at var(--yt-hl-x) var(--yt-hl-y),
+          transparent 0%, transparent 86%, black 100%
+        );
+        mask-image: radial-gradient(
+          ellipse var(--yt-hl-rx) var(--yt-hl-ry) at var(--yt-hl-x) var(--yt-hl-y),
+          transparent 0%, transparent 86%, black 100%
+        );
+      }
+      /* aro de luz: un borde tibio, apenas visible, en el limite del circulo */
+      #aro {
+        position: absolute; left: 0; top: 0; width: 600px; height: 600px; border-radius: 50%;
+        box-shadow: 0 0 40px 6px rgba(255, 243, 216, 0.18), inset 0 0 60px 10px rgba(255, 243, 216, 0.16);
+        opacity: 0;
+      }
+      /* ---- vignette ---- */
+      #hf-vignette {
+        position: absolute; inset: 0; pointer-events: none;
+        --vignette-color: rgba(0, 0, 0, 0);
+        background: radial-gradient(ellipse at 47% 24%, transparent 45%, var(--vignette-color) 100%);
+      }
+    </style>
+
+    <video id="toma" class="clip" src="assets/toma.mp4" muted playsinline
+      data-start="0" data-duration="8" data-track-index="0"></video>
+    <div class="yt-hl" id="yt-reflector" data-layout-allow-occlusion></div>
+    <div id="aro"></div>
+    <div id="hf-vignette" data-layout-allow-occlusion></div>
+
+    <script>
+      (function () {
+        var HF = window.__hyperframes;
+        var V = (HF && HF.getVariables && HF.getVariables()) || {};
+        function num(id, d) { var n = parseFloat(V[id]); return isFinite(n) ? n : d; }
+        var FX = num("luzX", 510), FY = num("luzY", 440);
+        var R = num("radio", 300);
+        var R2 = Math.round(R * 340 / 300); // se abre al encontrarla
+        // la vineta se centra en la luz (original: 47% 24% = 508, 461 con la luz en 510, 440)
+        document.getElementById("hf-vignette").style.background =
+          "radial-gradient(ellipse at " + (FX - 2) + "px " + (FY + 21) + "px, transparent 45%, var(--vignette-color) 100%)";
+        var aro = document.getElementById("aro");
+        aro.style.width = 2 * R + "px"; aro.style.height = 2 * R + "px";
+
+        // ---- ayudantes de yt-feather-highlight ----
+        function ytHighlightTo(tl, target, at, opts, dur, ease) {
+          var vars = { duration: dur === undefined ? 0.8 : dur, ease: ease || "power2.inOut" };
+          if (opts.x !== undefined) vars["--yt-hl-x"] = opts.x;
+          if (opts.y !== undefined) vars["--yt-hl-y"] = opts.y;
+          if (opts.rx !== undefined) vars["--yt-hl-rx"] = opts.rx;
+          if (opts.ry !== undefined) vars["--yt-hl-ry"] = opts.ry;
+          if (opts.dim !== undefined) vars["--yt-hl-dim"] = opts.dim;
+          tl.to(target, vars, at);
+        }
+        // el aro sigue al circulo: mismas posiciones en px
+        function aroTo(tl, at, x, y, dur, ease) {
+          tl.to("#aro", { x: x - R, y: y - R, duration: dur, ease: ease || "power2.inOut" }, at);
+        }
+
+        var HL = "#yt-reflector";
+        gsap.set(HL, { "--yt-hl-x": "880px", "--yt-hl-y": "1500px", "--yt-hl-rx": "0px", "--yt-hl-ry": "0px", "--yt-hl-dim": 0 });
+        gsap.set("#aro", { x: 880 - R, y: 1500 - R });
+
+        var tl = gsap.timeline({ paused: true });
+        // 1) se apaga todo
+        ytHighlightTo(tl, HL, 0.7, { dim: 0.94 }, 0.6, "power2.in");
+        tl.to("#hf-vignette", { "--vignette-color": "rgba(0, 0, 0, 0.7)", duration: 0.6, ease: "power2.in" }, 0.7);
+        // 2) se prende el circulo lejos de la cara (abajo a la derecha)
+        ytHighlightTo(tl, HL, 1.5, { rx: R + "px", ry: R + "px" }, 0.25, "power3.out");
+        tl.to("#aro", { opacity: 1, duration: 0.25, ease: "power1.out" }, 1.5);
+        // 3) busca: va a la izquierda, sube a la derecha y encuentra la cara
+        ytHighlightTo(tl, HL, 1.9, { x: "230px", y: "1050px" }, 0.8);
+        aroTo(tl, 1.9, 230, 1050, 0.8);
+        ytHighlightTo(tl, HL, 2.75, { x: "840px", y: "700px" }, 0.7);
+        aroTo(tl, 2.75, 840, 700, 0.7);
+        ytHighlightTo(tl, HL, 3.5, { x: FX + "px", y: FY + "px" }, 0.6, "back.out(1.4)");
+        aroTo(tl, 3.5, FX, FY, 0.6, "back.out(1.4)");
+        // 4) la encuentra: el circulo se abre un poco y la sigue suave
+        ytHighlightTo(tl, HL, 4.15, { rx: R2 + "px", ry: R2 + "px" }, 0.35, "power2.out");
+        tl.to("#aro", { scale: R2 / R, duration: 0.35, ease: "power2.out" }, 4.15);
+        ytHighlightTo(tl, HL, 4.6, { x: (FX + 15) + "px", y: (FY + 15) + "px" }, 1.6, "sine.inOut");
+        aroTo(tl, 4.6, FX + 15, FY + 15, 1.6, "sine.inOut");
+        ytHighlightTo(tl, HL, 6.2, { x: (FX + 5) + "px", y: FY + "px" }, 1.7, "sine.inOut");
+        aroTo(tl, 6.2, FX + 5, FY, 1.7, "sine.inOut");
+
+        window.__timelines = window.__timelines || {};
+        window.__timelines["main"] = tl;
+      })();
+    </script>
+  </div>
+
+    </div>
+  </body>
+</html>

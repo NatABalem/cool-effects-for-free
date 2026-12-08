@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1920px; overflow: hidden; background: #0d1117; }
+      #root { position: relative; width: 100%; height: 100%; }
+    </style>
+  </head>
+  <body>
+<!--
+  ADAPTADO de caption-parallax-layers (heygen-com/hyperframes)
+  Se toma su estructura de capas (texto DETRAS de la persona + texto DELANTE). El giro en anillo 3D
+  alrededor de la cabeza se hizo a mano con GSAP. Recorte de Natalie: npx hyperframes remove-background
+  (modelo u2net_human_seg ya en cache, sin descargas).
+  VARIABLES (formato HyperFrames, data-composition-variables del root): cabezaX, anilloY = centro del anillo (px);
+  radio = radio del anillo (px); letra = tamaño de letra (px); texto = texto en MAYÚSCULAS.
+  La palabra CLAUDE, si está, va en #D97757 (marca). Si el texto no entra en 300° del anillo, se achica la letra sola.
+-->
+
+    <div id="root" data-composition-id="main" data-start="0" data-duration="8" data-width="1080" data-height="1920"
+      data-composition-variables='[
+        {"id":"texto","type":"string","label":"Texto que gira (MAYÚSCULAS)","default":"EFECTOS CON CLAUDE"},
+        {"id":"cabezaX","type":"number","label":"Centro de la cabeza, horizontal (px)","default":527,"min":0,"max":1080,"step":1},
+        {"id":"anilloY","type":"number","label":"Altura del anillo (px): entre el tope del pelo y la frente","default":215,"min":0,"max":1920,"step":1},
+        {"id":"radio","type":"number","label":"Radio del anillo (px) = ancho de la cabeza × 1.18","default":360,"min":100,"max":700,"step":1},
+        {"id":"letra","type":"number","label":"Tamaño de letra (px) = ancho de la cabeza × 0.275","default":84,"min":30,"max":160,"step":1}
+      ]'>
+<div id="title-orbit">
+    <style>
+      @font-face { font-family: "Bricolage Grotesque"; font-weight: 700 800; src: url("assets/fonts/BricolageGrotesque-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+      @font-face { font-family: "Bricolage Grotesque"; font-weight: 700 800; src: url("assets/fonts/BricolageGrotesque-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+      #title-orbit { position:absolute; inset:0; overflow:hidden; background:#0d1117; }
+      .to-media { position:absolute; left:0; top:0; width:1080px; height:1920px; object-fit:cover; }
+      #to-base { z-index:1; }
+      #to-cut { z-index:3; }
+      /* capa detras (behind-caption-layer) y capa delante (front-caption-layer) */
+      .to-layer { position:absolute; inset:0; pointer-events:none; perspective:1500px; perspective-origin:527px 215px; }
+      #to-behind { z-index:2; }
+      #to-front { z-index:4; }
+      .to-tilt { position:absolute; left:527px; top:215px; width:0; height:0; transform-style:preserve-3d; transform: rotateX(-10deg) rotateZ(-3deg); }
+      .to-spin { position:absolute; left:0; top:0; width:0; height:0; transform-style:preserve-3d; }
+      .to-ch { position:absolute; left:0; top:0; font-family:"Bricolage Grotesque", sans-serif; font-weight:800; font-size:84px; line-height:1;
+        color:#f8fadb; backface-visibility:hidden; -webkit-backface-visibility:hidden; white-space:pre;
+        text-shadow: 0 4px 14px rgba(0,0,0,0.45); }
+      .to-ch.to-claude { color:#D97757; }
+      .to-dash { position:absolute; left:0; top:0; width:22px; height:4px; background:#f8fadb; border-radius:2px; backface-visibility:hidden; -webkit-backface-visibility:hidden; }
+      .to-fade { opacity:0; }
+    </style>
+
+    <video id="to-base" class="clip to-media" src="assets/toma.mp4" muted playsinline data-start="0" data-duration="8" data-track-index="1"></video>
+    <div id="to-behind" class="to-layer"><div class="to-fade" id="to-fade-b"><div class="to-tilt"><div class="to-spin" id="to-spin-b"></div></div></div></div>
+    <video id="to-cut" class="clip to-media" src="assets/recorte.webm" muted playsinline data-start="0" data-duration="8" data-track-index="2"></video>
+    <div id="to-front" class="to-layer"><div class="to-fade" id="to-fade-f"><div class="to-tilt"><div class="to-spin" id="to-spin-f"></div></div></div></div>
+
+    <script>
+      (function () {
+        var HF = window.__hyperframes;
+        var V = (HF && HF.getVariables && HF.getVariables()) || {};
+        function num(id, d) { var n = parseFloat(V[id]); return isFinite(n) ? n : d; }
+        var TEXT = String(V.texto || "EFECTOS CON CLAUDE").toUpperCase();
+        var CX = num("cabezaX", 527), CY = num("anilloY", 215);
+        var R = num("radio", 360), FS = num("letra", 84);
+        function totalW(fs) { var t = 0; for (var k = 0; k < TEXT.length; k++) { var ch = TEXT[k]; t += fs * (ch === " " ? 0.32 : "MW".indexOf(ch) >= 0 ? 0.86 : ch === "I" ? 0.30 : 0.64); } return t; }
+        while ((totalW(FS) / R) * 180 / Math.PI > 300 && FS > 30) FS -= 2;
+        document.querySelectorAll(".to-layer").forEach(function (el) { el.style.perspectiveOrigin = CX + "px " + CY + "px"; });
+        document.querySelectorAll(".to-tilt").forEach(function (el) { el.style.left = CX + "px"; el.style.top = CY + "px"; });
+        // anchos aproximados por letra (Bricolage 800), para repartir el anillo
+        function adv(c) { if (c === " ") return FS * 0.32; if ("MW".indexOf(c) >= 0) return FS * 0.86; if (c === "I") return FS * 0.30; return FS * 0.64; }
+        var total = 0; for (var i = 0; i < TEXT.length; i++) total += adv(TEXT[i]);
+        var textDeg = (total / R) * 180 / Math.PI;
+        var claudeStart = TEXT.indexOf("CLAUDE"); if (claudeStart < 0) claudeStart = TEXT.length;
+        function build(spin, back) {
+          var a = -textDeg / 2;
+          for (var i = 0; i < TEXT.length; i++) {
+            var w = adv(TEXT[i]); var mid = a + ((w / R) * 180 / Math.PI) / 2;
+            var el = document.createElement("span");
+            el.className = "to-ch" + (i >= claudeStart ? " to-claude" : "");
+            el.textContent = TEXT[i]; el.style.fontSize = FS + "px";
+            el.style.transform = "rotateY(" + mid + "deg) translateZ(" + R + "px)" + (back ? " rotateY(180deg)" : "") + " translate(-50%,-50%)";
+            spin.appendChild(el);
+            a += (w / R) * 180 / Math.PI;
+          }
+          // linea del anillo: rayitas en el resto de la vuelta
+          var startD = textDeg / 2 + 6, endD = 360 - textDeg / 2 - 6;
+          for (var d = startD; d <= endD; d += 7) {
+            var s = document.createElement("span"); s.className = "to-dash";
+            s.style.transform = "rotateY(" + d + "deg) translateZ(" + R + "px)" + (back ? " rotateY(180deg)" : "") + " translate(-50%,-50%)";
+            spin.appendChild(s);
+          }
+        }
+        build(document.getElementById("to-spin-f"), false);
+        build(document.getElementById("to-spin-b"), true);
+
+        window.__timelines = window.__timelines || {};
+        var tl = gsap.timeline({ paused: true });
+        tl.fromTo(["#to-fade-b", "#to-fade-f"], { opacity: 0 }, { opacity: 1, duration: 0.6, ease: "power2.out" }, 0.3);
+        tl.fromTo(["#to-spin-b", "#to-spin-f"], { rotationY: 30 }, { rotationY: -690, duration: 8, ease: "none" }, 0);
+        window.__timelines["main"] = tl;
+      })();
+    </script>
+  </div>
+
+    </div>
+  </body>
+</html>

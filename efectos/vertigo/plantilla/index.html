@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1920px; overflow: hidden; background: #0d1117; }
+      #root { position: relative; width: 100%; height: 100%; overflow: hidden; background: #0d1117; }
+    </style>
+  </head>
+  <body>
+<!--
+  Vertigo (dolly zoom): la persona queda quieta y del mismo tamaño mientras la habitación de atrás se aleja
+  hacia un punto de fuga; aparecen marcos menta / rosado claro (el túnel) y líneas de velocidad.
+  ADAPTADO de camera-dolly-zoom (heygen-com/hyperframes): misma solución P(t) / d(t) = SUBJECT_SCALE (constante),
+  la perspectiva se calcula desde la distancia en cada cuadro.
+  Capas: z = 0 la persona recortada (assets/recorte.webm) · z = -350..-1050 marcos · z = -1400 la habitación con el
+  hueco de la persona (assets/fondo-hueco.webm, lo arma extra.sh desde toma.mp4 + recorte.webm).
+  VARIABLES (formato HyperFrames, data-composition-variables del root):
+    fugaX, fugaY = punto de fuga (px): hacia dónde se aleja la habitación y de dónde salen las líneas.
+    corteY = altura (px) donde la persona empieza a desvanecerse hacia abajo (piernas / mesa).
+    corteLargo = largo (px) del desvanecido; debajo de corteY + corteLargo la persona ya no se ve.
+-->
+
+    <div id="root" data-composition-id="main" data-start="0" data-duration="8" data-width="1080" data-height="1920"
+      data-composition-variables='[
+        {"id":"fugaX","type":"number","label":"Punto de fuga, horizontal (px) = centro de la cara X + 10","default":540,"min":0,"max":1080,"step":1},
+        {"id":"fugaY","type":"number","label":"Punto de fuga, vertical (px) = centro de la cara Y + 460","default":960,"min":0,"max":1920,"step":1},
+        {"id":"corteY","type":"number","label":"Donde empieza a desvanecerse la persona (px) = centro de la cara Y + alto de la cara × 1.97","default":1152,"min":300,"max":1920,"step":1},
+        {"id":"corteLargo","type":"number","label":"Largo del desvanecido (px) = alto de la cara × 1.1","default":365,"min":40,"max":1000,"step":1}
+      ]'>
+<div id="vertigo">
+    <style>
+      #vertigo {
+        position: absolute;
+        inset: 0;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background-color: #141416;
+        background-image: radial-gradient(circle, rgba(244, 241, 234, 0.13) 1.2px, transparent 1.4px);
+        background-size: 20px 20px;
+      }
+      #dz-stage { position: absolute; inset: 0; perspective-origin: 540px 960px; }
+      #dz-rig { position: absolute; inset: 0; transform-style: preserve-3d; }
+      #dz-plate {
+        position: absolute; left: -540px; top: -960px; width: 2160px; height: 3840px; transform-style: preserve-3d;
+      }
+      #dz-plate video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+      .dz-arch { position: absolute; border-radius: 12px; opacity: 0; }
+      #dz-lines { position: absolute; left: -540px; top: -960px; width: 2160px; height: 3840px; }
+      #dz-lines line { stroke-linecap: round; }
+      #dz-subject {
+        position: absolute; left: 0; top: 0; width: 1080px; height: 1920px;
+        --m1: 100%;
+        --m2: 100.1%;
+        /* el recorte corta las piernas en seco: se desvanece abajo */
+        -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 var(--m1), transparent var(--m2));
+        mask-image: linear-gradient(to bottom, #000 0%, #000 var(--m1), transparent var(--m2));
+      }
+      #dz-subject video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    </style>
+
+    <div id="dz-stage" data-layout-allow-overflow>
+      <div id="dz-rig" data-layout-allow-overflow>
+        <!-- Habitacion (con el hueco de la persona), al fondo -->
+        <div id="dz-plate" data-layout-allow-overflow style="transform: translateZ(-1400px)">
+          <video id="dz-plate-video" class="clip" src="assets/fondo-hueco.webm" muted playsinline
+            data-start="0" data-duration="8" data-track-index="1"></video>
+        </div>
+
+        <!-- Marcos del tunel: el tamano compensa la profundidad para que al empezar queden en el borde -->
+        <div class="dz-arch" id="dz-arch-1" data-layout-allow-overflow
+          style="left:-270px; top:-480px; width:1620px; height:2880px; border:10px solid #33efe0; transform: translateZ(-700px)"></div>
+        <div class="dz-arch" id="dz-arch-2" data-layout-allow-overflow
+          style="left:-405px; top:-720px; width:1890px; height:3360px; border:10px solid #ffb9cb; transform: translateZ(-1050px)"></div>
+        <div class="dz-arch" id="dz-arch-3" data-layout-allow-overflow
+          style="left:-135px; top:-240px; width:1350px; height:2400px; border:10px solid #ffb9cb; transform: translateZ(-350px)"></div>
+
+        <!-- Lineas de velocidad -->
+        <svg id="dz-lines" data-layout-allow-overflow viewBox="0 0 2160 3840" style="transform: translateZ(-20px)">
+          <g id="dz-lines-g"></g>
+        </svg>
+
+        <!-- La persona: plano z = 0, el que la solucion mantiene quieto -->
+        <div id="dz-subject" style="transform: translateZ(0px)">
+          <video id="dz-subject-video" class="clip" src="assets/recorte.webm" muted playsinline
+            data-start="0" data-duration="8" data-track-index="2"></video>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        var HF = window.__hyperframes;
+        var V = (HF && HF.getVariables && HF.getVariables()) || {};
+        function num(id, d) { var n = parseFloat(V[id]); return isFinite(n) ? n : d; }
+        var FX = num("fugaX", 540), FY = num("fugaY", 960);
+        var CORTE = num("corteY", 1152), LARGO = num("corteLargo", 365);
+        document.getElementById("dz-stage").style.perspectiveOrigin = FX + "px " + FY + "px";
+        // con el punto de fuga corrido, cada capa de fondo se reubica para que al empezar calce justo con el cuadro
+        // (una capa a profundidad Z se ve achicada k = 1 + Z/1400 veces hacia el punto de fuga)
+        var plate = document.getElementById("dz-plate");
+        plate.style.left = (-FX) + "px"; plate.style.top = (-FY) + "px";
+        [["dz-arch-1", 700], ["dz-arch-2", 1050], ["dz-arch-3", 350]].forEach(function (a) {
+          var k = 1 + a[1] / 1400, el = document.getElementById(a[0]);
+          el.style.left = (FX * (1 - k)) + "px"; el.style.top = (FY * (1 - k)) + "px";
+          el.style.width = (1080 * k) + "px"; el.style.height = (1920 * k) + "px";
+        });
+        var M1 = Math.max(0, Math.min(100, CORTE / 1920 * 100));
+        var M2 = Math.max(M1 + 0.1, Math.min(100.1, (CORTE + LARGO) / 1920 * 100));
+
+        // ---- lineas radiales (semilla fija) ----
+        var seed = 7;
+        function rnd() {
+          seed |= 0;
+          seed = (seed + 0x6d2b79f5) | 0;
+          var t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        }
+        var g = document.getElementById("dz-lines-g");
+        var NS = "http://www.w3.org/2000/svg";
+        // centro de fuga de las lineas, en coordenadas del svg (corrido -540, -960); 60 px arriba del punto de fuga
+        var cx = FX + 540, cy = FY + 960 - 60;
+        var colors = ["#33efe0", "#ffb9cb", "#F4F1EA"];
+        var LINES = 56;
+        for (var i = 0; i < LINES; i++) {
+          var a = (i / LINES) * Math.PI * 2 + rnd() * 0.08;
+          var r0 = 520 + rnd() * 260;
+          var r1 = 2400;
+          var ln = document.createElementNS(NS, "line");
+          ln.setAttribute("x1", cx + Math.cos(a) * r0);
+          ln.setAttribute("y1", cy + Math.sin(a) * r0);
+          ln.setAttribute("x2", cx + Math.cos(a) * r1);
+          ln.setAttribute("y2", cy + Math.sin(a) * r1);
+          ln.setAttribute("stroke", colors[i % 3]);
+          ln.setAttribute("stroke-width", (3 + rnd() * 5).toFixed(1));
+          var dash = 140 + rnd() * 260;
+          ln.setAttribute("stroke-dasharray", dash.toFixed(0) + " " + (dash * 1.6).toFixed(0));
+          ln.setAttribute("stroke-dashoffset", (rnd() * 600).toFixed(0));
+          ln.setAttribute("class", "dz-line");
+          g.appendChild(ln);
+        }
+
+        // ---- la camara (igual que el bloque original) ----
+        var strength = 3;      // distancia final / inicial
+        var d0 = 1400;
+        var d1 = d0 / strength; // "in": la camara avanza y abre el angulo -> el fondo se aleja
+        var SUBJECT_SCALE = 1;
+        var stage = document.getElementById("dz-stage");
+        var rig = document.getElementById("dz-rig");
+        function applyCamera(u) {
+          var d = d0 + (d1 - d0) * u;
+          var P = SUBJECT_SCALE * d;
+          var camZ = P - d;
+          stage.style.perspective = P + "px";
+          rig.style.transform = "translateZ(" + camZ + "px)";
+        }
+        var camera = {
+          _u: 0,
+          get u() { return this._u; },
+          set u(v) { this._u = v; applyCamera(v); },
+        };
+        applyCamera(0);
+
+        window.__timelines = window.__timelines || {};
+        var tl = gsap.timeline({ paused: true });
+        // 0 - 0.8 s: toma normal. 0.8 - 6.6 s: vertigo. Despues queda quieto.
+        tl.to(camera, { u: 1, duration: 5.8, ease: "power2.inOut" }, 0.8);
+        tl.to(".dz-arch", { opacity: 1, duration: 0.6, ease: "power1.out", stagger: 0.15 }, 1.0);
+        tl.fromTo("#dz-lines", { opacity: 0 }, { opacity: 0.85, duration: 0.8, ease: "power1.out" }, 1.2);
+        // las lineas corren hacia afuera (flujo de velocidad)
+        tl.to(".dz-line", { attr: { "stroke-dashoffset": "-=2600" }, duration: 6.8, ease: "none" }, 1.2);
+        tl.to("#dz-subject", { "--m1": M1.toFixed(2) + "%", "--m2": M2.toFixed(2) + "%", duration: 2.2, ease: "power1.inOut" }, 0.9);
+        window.__timelines["main"] = tl;
+      })();
+    </script>
+  </div>
+
+    </div>
+  </body>
+</html>

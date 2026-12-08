@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1080, height=1920" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.14.2/dist/gsap.min.js"></script>
+    <style>
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      html, body { width: 1080px; height: 1920px; overflow: hidden; background: #0d1117; }
+      #root { position: relative; width: 100%; height: 100%; overflow: hidden; background: #0d1117; }
+    </style>
+  </head>
+  <body>
+<!--
+  Abanico de celulares: la toma empieza a pantalla completa, se achica dentro de un celular y,
+  por detrás, otros cuatro celulares se abren en abanico como cartas.
+  ADAPTADO de multi-device-splay (heygen-com/hyperframes): el apilado inicial, el abanico con cascada y rebote
+  (back.out), la flotación suave en la pausa, las carcasas y las pantallas de placeholder.
+  Cambios: solo teléfonos (5), vertical 1080x1920, colores de Natalie Digital, sin fase de salida.
+  VARIABLES (formato HyperFrames, data-composition-variables del root):
+    encuadreX = qué parte de la toma se ve dentro del celular, horizontal (0 = borde izquierdo, 50 = centro,
+    100 = borde derecho). Se usa para que la cara quede en el medio de la pantalla del celular.
+    (Vertical no hace falta: la toma entra justa de alto en la pantalla del celular.)
+-->
+
+    <div id="root" data-composition-id="main" data-start="0" data-duration="8" data-width="1080" data-height="1920"
+      data-composition-variables='[
+        {"id":"encuadreX","type":"number","label":"Encuadre horizontal dentro del celular (%) = (centro de la cara X − 432) × 0.463, entre 0 y 100 (toma original: 45; se dejó 50, son 6 px)","default":50,"min":0,"max":100,"step":1}
+      ]'>
+<div id="abanico">
+    <style>
+      #abanico *, #abanico *::before, #abanico *::after { box-sizing: border-box; }
+      #abanico {
+        position: absolute;
+        inset: 0;
+        width: 1080px;
+        height: 1920px;
+        overflow: hidden;
+        background-color: #141416;
+        background-image: radial-gradient(circle, rgba(244, 241, 234, 0.13) 1.2px, transparent 1.4px);
+        background-size: 20px 20px;
+      }
+      .mds-stage { position: absolute; inset: 0; perspective: 2400px; perspective-origin: 50% 48%; }
+      .mds-positioner { position: absolute; left: 540px; top: 960px; transform-style: preserve-3d; }
+      .mds-device { position: absolute; left: 0; top: 0; transform: translate(-50%, -50%); }
+      .mds-shell {
+        background: linear-gradient(145deg, #3a3d45, #1b1d22 43%, #0f1115);
+        border: 2px solid rgba(255, 255, 255, 0.24);
+        box-shadow:
+          0 90px 170px rgba(0, 0, 0, 0.5),
+          0 25px 48px rgba(0, 0, 0, 0.3),
+          inset 0 2px 0 rgba(255, 255, 255, 0.22);
+      }
+      .mds-phone { width: 560px; height: 1210px; padding: 14px; border-radius: 84px; }
+      .mds-screen { position: relative; width: 100%; height: 100%; overflow: hidden; border-radius: 70px; background: #F4F1EA; }
+      .mds-island {
+        position: absolute; z-index: 5; left: 50%; top: 24px; width: 150px; height: 40px;
+        border-radius: 40px; background: #07080a; transform: translateX(-50%);
+      }
+      /* pantallas de los celulares de atras */
+      .scr-rosa { background: linear-gradient(160deg, #ffb9cb 0%, #ff5299 100%); }
+      .scr-menta { background: linear-gradient(160deg, #33efe0 0%, #0f2b2f 100%); }
+      .scr-oscura { background: linear-gradient(180deg, #0d1117 0%, #141416 100%); }
+      .mds-mobile-ui { position: absolute; inset: 0; padding: 110px 44px 44px; background: linear-gradient(180deg, #fdfaf1, #fff3d8); }
+      .mds-logo { width: 64px; height: 64px; border-radius: 18px; background: #ff5299; margin-bottom: 44px; }
+      .mds-hero { height: 300px; border-radius: 32px; background: rgba(15, 23, 42, 0.1); margin-bottom: 36px; }
+      .mds-row { height: 130px; border-radius: 28px; background: #ffffff; margin-bottom: 30px; box-shadow: 0 12px 30px rgba(30, 41, 59, 0.08); }
+      .mds-row::before { content: ""; display: block; width: 70%; height: 16px; margin: 40px 0 0 40px; border-radius: 10px; background: #c4ccda; }
+      .mds-glow {
+        position: absolute; left: 50%; top: 50%; width: 340px; height: 340px; border-radius: 50%;
+        transform: translate(-50%, -50%);
+        background: radial-gradient(circle, rgba(244, 241, 234, 0.55), transparent 70%);
+      }
+      #toma-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
+    </style>
+
+    <div class="mds-stage">
+      <div class="mds-positioner" data-device="p1"><div class="mds-device mds-shell mds-phone"><div class="mds-screen scr-menta"><span class="mds-island"></span><div class="mds-glow"></div></div></div></div>
+      <div class="mds-positioner" data-device="p2"><div class="mds-device mds-shell mds-phone"><div class="mds-screen scr-rosa"><span class="mds-island"></span><div class="mds-glow"></div></div></div></div>
+      <div class="mds-positioner" data-device="p4"><div class="mds-device mds-shell mds-phone"><div class="mds-screen"><span class="mds-island"></span><div class="mds-mobile-ui"><div class="mds-logo"></div><div class="mds-hero"></div><div class="mds-row"></div><div class="mds-row"></div><div class="mds-row"></div></div></div></div></div>
+      <div class="mds-positioner" data-device="p5"><div class="mds-device mds-shell mds-phone"><div class="mds-screen scr-rosa"><span class="mds-island"></span><div class="mds-glow"></div></div></div></div>
+
+      <!-- Celular del medio: la toma -->
+      <div class="mds-positioner" data-device="hero" id="hero-pos">
+        <div class="mds-device mds-shell mds-phone">
+          <div class="mds-screen scr-oscura">
+            <video id="toma-video" class="clip" src="assets/toma.mp4" muted playsinline
+              data-start="0" data-duration="8" data-track-index="0"></video>
+            <span class="mds-island" id="hero-island"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      (function () {
+        "use strict";
+        var HF = window.__hyperframes;
+        var V = (HF && HF.getVariables && HF.getVariables()) || {};
+        function num(id, d) { var n = parseFloat(V[id]); return isFinite(n) ? n : d; }
+        var EX = Math.max(0, Math.min(100, num("encuadreX", 50)));
+        document.getElementById("toma-video").style.objectPosition = EX + "% 30%";
+
+        var root = document.getElementById("abanico");
+        var q = function (s) { return root.querySelector(s); };
+
+        // celulares de atras: posicion final del abanico (px), giro (grados), profundidad
+        var devices = [
+          { el: q('[data-device="p1"]'), x: -40, y: 20, rot: -26, z: -200 },
+          { el: q('[data-device="p2"]'), x: -20, y: 8, rot: -13, z: -100 },
+          { el: q('[data-device="p4"]'), x: 20, y: 8, rot: 13, z: -100 },
+          { el: q('[data-device="p5"]'), x: 40, y: 20, rot: 26, z: -200 },
+        ];
+        var hero = q("#hero-pos");
+
+        var tl = gsap.timeline({ paused: true });
+
+        // 1) la toma empieza a pantalla completa (el celular esta tan grande que la carcasa queda afuera)
+        gsap.set(hero, { scale: 2.1, x: 0, y: 0 });
+        gsap.set("#hero-island", { opacity: 0 });
+        devices.forEach(function (d) {
+          // pivote abajo al centro del celular, como una mano de cartas
+          gsap.set(d.el, { transformOrigin: "0px 560px", x: 0, y: 0, z: d.z, rotation: 0, scale: 0.92, opacity: 0 });
+        });
+
+        // 2) 1.0 - 2.1 s: se achica hasta ser un celular
+        tl.to(hero, { scale: 1, duration: 1.1, ease: "power3.inOut" }, 1.0);
+        tl.to("#hero-island", { opacity: 1, duration: 0.3, ease: "power1.out" }, 1.7);
+
+        // 3) 2.0 s: abanico, de adentro hacia afuera, con cascada y rebote (como el original)
+        var FAN = 0.9, CASCADE = 0.12, START = 2.0;
+        var order = [1, 2, 0, 3]; // primero los de adentro
+        order.forEach(function (idx, k) {
+          var d = devices[idx];
+          tl.to(d.el, { opacity: 1, duration: 0.25, ease: "power1.out" }, START + k * CASCADE);
+          tl.to(d.el, { x: d.x, y: d.y, rotation: d.rot, scale: 1, duration: FAN, ease: "back.out(1.7)" }, START + k * CASCADE);
+        });
+
+        // 4) pausa: flotan suave alrededor de su giro final
+        var HOLD_START = START + FAN + CASCADE * 3; // ~3.26 s
+        var HOLD = 8 - HOLD_START;
+        devices.forEach(function (d, i) {
+          var dir = i % 2 === 0 ? 1 : -1;
+          tl.to(d.el, { y: d.y - 14 * dir, rotation: d.rot + 0.6 * dir, duration: HOLD / 2, ease: "sine.inOut" }, HOLD_START);
+          tl.to(d.el, { y: d.y, rotation: d.rot, duration: HOLD / 2, ease: "sine.inOut" }, HOLD_START + HOLD / 2);
+        });
+        tl.to(hero, { y: -12, duration: HOLD / 2, ease: "sine.inOut" }, HOLD_START);
+        tl.to(hero, { y: 0, duration: HOLD / 2, ease: "sine.inOut" }, HOLD_START + HOLD / 2);
+
+        window.__timelines = window.__timelines || {};
+        window.__timelines["main"] = tl;
+      })();
+    </script>
+  </div>
+
+    </div>
+  </body>
+</html>
